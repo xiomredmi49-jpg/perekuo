@@ -1,0 +1,3735 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>ПЕРЕКУП — симулятор автоперекупщика</title>
+<style>
+  :root{
+    --asphalt:#0f0f11;
+    --panel:#18181c;
+    --panel2:#22222a;
+    --rust:#c15f3c;
+    --rust-dark:#8f4429;
+    --gold:#f0c040;
+    --paper:#eae5db;
+    --paper-dim:#8a8680;
+    --good:#5fcb5a;
+    --bad:#e0453c;
+    --fluid:#3aa0ff;
+    --shadow:0 8px 0 rgba(0,0,0,0.5);
+    --glow:0 0 30px rgba(212,166,58,0.15);
+  }
+
+  /* Rarity colors */
+  .rarity-common    { --rarity-color: #8a8a8a; --rarity-glow: rgba(138,138,138,0.2); }
+  .rarity-uncommon  { --rarity-color: #1565c0; --rarity-glow: rgba(21,101,192,0.28); }
+  .rarity-rare      { --rarity-color: #2e7d32; --rarity-glow: rgba(46,125,50,0.3); }
+  .rarity-epic      { --rarity-color: #6a1ab8; --rarity-glow: rgba(106,26,184,0.32); }
+  .rarity-legendary { --rarity-color: #fdd835; --rarity-glow: rgba(253,216,53,0.38); }
+  .rarity-mythic    { --rarity-color: #e53935; --rarity-glow: rgba(229,57,53,0.38); }
+  .rarity-secret    { --rarity-color: #1a1a1a; --rarity-glow: rgba(0,0,0,0.8); }
+
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent; scrollbar-width:thin; scrollbar-color: var(--panel2) transparent;}
+  ::-webkit-scrollbar{width:4px;}
+  ::-webkit-scrollbar-track{background:transparent;}
+  ::-webkit-scrollbar-thumb{background:var(--panel2);border-radius:10px;}
+
+  html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;
+    background:var(--asphalt); font-family:'Segoe UI',system-ui,Arial,sans-serif; color:var(--paper);
+    touch-action:none; user-select:none;}
+  #game{display:block; width:100%; height:100%; background:#2a4a1f; outline:none;}
+
+  #hud{position:fixed; top:0; left:0; right:0; display:flex; justify-content:space-between;
+    align-items:center; padding:14px 20px; pointer-events:none; z-index:5;}
+  .hud-pill{background:rgba(18,18,22,0.92); backdrop-filter:blur(12px); border:1px solid rgba(255,255,255,0.06); border-radius:16px;
+    padding:10px 20px; font-weight:700; box-shadow:var(--shadow);}
+  .hud-money{color:var(--gold); font-size:22px; font-variant-numeric:tabular-nums; text-shadow:0 0 30px rgba(212,166,58,0.2);}
+  .hud-version{color:var(--paper-dim); font-size:11px;}
+  .hud-keys{color:var(--paper-dim); font-size:11px; display:flex; gap:6px; align-items:center;}
+  .hud-keys kbd{background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.14); border-radius:6px;
+    padding:2px 7px; font-size:11px; font-family:inherit; color:var(--paper); line-height:1.6;}
+
+  #hint{position:fixed; left:50%; top:78px; transform:translateX(-50%); z-index:5;
+    background:rgba(18,18,22,0.94); backdrop-filter:blur(12px); border:1px solid rgba(193,95,60,0.4); border-radius:12px;
+    padding:8px 20px; font-size:13px; color:var(--paper); opacity:0; transition:opacity .3s; pointer-events:none; box-shadow:0 4px 20px rgba(0,0,0,0.5);}
+  #hint.show{opacity:1;}
+
+  #buttons{position:fixed; bottom:28px; left:0; right:0; display:flex; justify-content:center;
+    gap:14px; z-index:6; flex-wrap:wrap; padding:0 12px;}
+  .zone-btn{background:linear-gradient(180deg, #2a2a32, var(--panel));
+    border:1px solid rgba(255,255,255,0.06); color:var(--paper); font-weight:800; font-size:14px;
+    padding:14px 22px; border-radius:18px; box-shadow:0 6px 0 #0a0a0c; letter-spacing:.3px;
+    display:flex; align-items:center; gap:10px; cursor:pointer; transition:all 0.08s; flex:1; min-width:80px; justify-content:center;}
+  .zone-btn:active{transform:translateY(4px); box-shadow:0 2px 0 #0a0a0c;}
+  .zone-btn .ico{font-size:22px;}
+  .zone-btn.market{border-color:rgba(77,107,138,0.3); background:linear-gradient(180deg, #2a4058, #1a2a3a);}
+  .zone-btn.garage{border-color:rgba(193,95,60,0.3); background:linear-gradient(180deg, #6e3420, #4a2214);}
+  .zone-btn.save-btn{border-color:rgba(212,166,58,0.3); background:linear-gradient(180deg, #5a4a20, #3a3018); flex:0.4; min-width:60px;}
+
+  /* joystick */
+  #stick-base{position:fixed; width:96px; height:96px; border-radius:50%;
+    background:rgba(0,0,0,0.4); border:2px solid rgba(255,255,255,0.1); display:none; z-index:4; backdrop-filter:blur(4px);}
+  #stick-nub{position:fixed; width:44px; height:44px; border-radius:50%;
+    background:rgba(232,228,216,0.5); display:none; z-index:4; box-shadow:0 0 20px rgba(255,255,255,0.05);}
+
+  /* modal */
+  .overlay{position:fixed; inset:0; background:rgba(0,0,0,0.75); display:none;
+    align-items:flex-end; justify-content:center; z-index:20; backdrop-filter:blur(8px); animation:fadeIn .2s;}
+  .overlay.open{display:flex;}
+  @keyframes fadeIn{from{opacity:0;}to{opacity:1;}}
+  @keyframes slideUp{from{transform:translateY(30px);opacity:0;}to{transform:translateY(0);opacity:1;}}
+  .sheet{width:100%; max-width:560px; max-height:88vh; background:var(--panel);
+    border-radius:28px 28px 0 0; border:1px solid rgba(255,255,255,0.04); border-bottom:none;
+    display:flex; flex-direction:column; overflow:hidden; box-shadow:0 -20px 60px rgba(0,0,0,0.8); animation:slideUp .25s ease-out;}
+  .sheet-head{padding:20px 24px 14px; display:flex; justify-content:space-between; align-items:center;
+    border-bottom:1px solid rgba(255,255,255,0.04); background:rgba(0,0,0,0.2);}
+  .sheet-head h2{margin:0; font-size:22px; letter-spacing:.5px; font-weight:800; background:linear-gradient(135deg, var(--paper), var(--gold)); -webkit-background-clip:text; -webkit-text-fill-color:transparent;}
+  .sheet-head .sub{color:var(--paper-dim); font-size:13px; margin-top:4px; font-weight:400; -webkit-text-fill-color:var(--paper-dim);}
+  .close-btn{background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.06); color:var(--paper-dim); font-size:20px; cursor:pointer; padding:4px 14px; border-radius:30px; line-height:1.8; transition:all 0.15s;}
+  .close-btn:active{background:rgba(255,255,255,0.1); transform:scale(0.92);}
+  .sheet-body{overflow-y:auto; padding:16px 18px 24px; -webkit-overflow-scrolling:touch;}
+  .refresh-row{padding:10px 18px 0; display:flex; justify-content:flex-end; gap:8px;}
+  .refresh-btn{background:var(--panel2); border:1px solid rgba(255,255,255,0.06); color:var(--paper-dim);
+    border-radius:30px; padding:10px 20px; font-size:13px; font-weight:600; cursor:pointer; transition:all 0.15s;}
+  .refresh-btn:active{transform:scale(0.95); background:rgba(255,255,255,0.04);}
+
+  /* Cards */
+  .card{background:var(--panel2); border-radius:20px; padding:16px 18px; margin-bottom:14px; display:flex; gap:16px; align-items:center;
+    box-shadow:0 4px 0 rgba(0,0,0,0.3); border-left:4px solid var(--rarity-color, #8a8a8a);
+    transition:all 0.15s; position:relative; overflow:hidden;}
+  .card::before{content:'';position:absolute;inset:0;background:radial-gradient(circle at 30% 30%, var(--rarity-glow, transparent), transparent 70%);opacity:0.3;pointer-events:none;}
+  .card:active{transform:scale(0.98);}
+
+  .car-token{width:100px; height:76px; border-radius:12px; flex:none; position:relative;
+    box-shadow:0 4px 0 rgba(0,0,0,0.5) inset, 0 0 0 2px var(--rarity-color, #8a8a8a), 0 0 20px var(--rarity-glow, transparent); overflow:hidden;}
+  .car-core{position:absolute; inset:0; background:#121214; overflow:hidden;
+    display:flex; align-items:center; justify-content:center;}
+  .car-img{width:100%; height:100%; object-fit:cover; object-position:center;}
+  .car-overlay{position:absolute; inset:0; background:linear-gradient(180deg, transparent 50%, rgba(0,0,0,0.6) 100%); pointer-events:none;}
+  .car-fluid{position:absolute; left:0; right:0; bottom:0; background:linear-gradient(180deg, rgba(58,160,255,0.85), rgba(18,80,150,0.85)); z-index:1;}
+  .car-name{position:absolute; bottom:3px; left:0; right:0; z-index:2; font-size:7px; font-weight:800; text-align:center;
+    line-height:1.1; padding:0 2px; text-shadow:0 2px 8px rgba(0,0,0,0.9); color:#fff; text-transform:uppercase;}
+
+  .card-info{flex:1; min-width:0;}
+  .card-info .name{font-weight:700; font-size:17px; margin-bottom:3px; letter-spacing:-0.3px;}
+  .rarity-badge{display:inline-block; font-size:9px; font-weight:800; padding:2px 10px; border-radius:20px;
+    background:var(--rarity-color); color:#fff; text-transform:uppercase; letter-spacing:0.5px; margin-left:6px; vertical-align:middle;}
+  .stat-row{display:flex; gap:16px; font-size:12px; color:var(--paper-dim); margin-bottom:5px;}
+  .stat{display:flex; align-items:center; gap:5px;}
+  .stat b{color:var(--paper); font-weight:700;}
+  .price{color:var(--gold); font-weight:800; font-size:18px; text-shadow:0 0 20px rgba(212,166,58,0.1);}
+  .actions{display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;}
+  .btn{border:none; border-radius:30px; padding:6px 12px; font-size:11px; font-weight:700;
+    cursor:pointer; color:#fff; transition:all 0.1s; box-shadow:0 3px 0 rgba(0,0,0,0.3); position:relative; overflow:hidden;}
+  .btn:active{transform:translateY(2px); box-shadow:0 1px 0 rgba(0,0,0,0.3);}
+  .btn.buy{background:var(--good);}
+  .btn.fluid{background:var(--fluid);}
+  .btn.body{background:var(--rust);}
+  .btn.sell{background:var(--gold); color:#1c1608; box-shadow:0 3px 0 #7a621f;}
+  .btn.negotiate{background:linear-gradient(135deg, #ff6b35, #f7931e); color:#fff;}
+  .btn:disabled{opacity:0.25; transform:translateY(2px); box-shadow:0 1px 0 rgba(0,0,0,0.3); pointer-events:none;}
+  .btn.negotiate:disabled{opacity:0.25;}
+
+  /* Repair mini-game */
+  #repairOverlay{z-index:35;}
+  .repair-modal{background:var(--panel); border-radius:24px 24px 0 0; width:100%; max-width:600px;
+    max-height:85vh; display:flex; flex-direction:column; overflow:hidden;
+    box-shadow:0 -20px 60px rgba(0,0,0,0.9); animation:slideUp .2s ease-out;}
+  .repair-header{padding:18px 24px; display:flex; justify-content:space-between; align-items:center;
+    background:linear-gradient(135deg, var(--panel2), var(--panel)); border-bottom:1px solid rgba(255,255,255,0.06);}
+  .repair-title{font-size:20px; font-weight:800; color:var(--paper);}
+  .repair-subtitle{font-size:12px; color:var(--paper-dim); margin-top:2px;}
+  .repair-body{flex:1; overflow-y:auto; padding:0;}
+  
+  .repair-stage{display:none; padding:20px;}
+  .repair-stage.active{display:block;}
+  
+  .car-preview{width:100%; height:200px; background:linear-gradient(135deg, #1a1a1e, #2a2a2e);
+    border-radius:16px; margin-bottom:20px; position:relative; overflow:hidden;
+    border:2px solid rgba(255,255,255,0.06); display:flex; align-items:center; justify-content:center;}
+  .car-3d{width:90%; height:90%; position:relative;}
+  .car-rotate{position:absolute; top:10px; right:10px; background:rgba(0,0,0,0.6); backdrop-filter:blur(8px);
+    padding:6px 12px; border-radius:20px; font-size:10px; color:var(--paper-dim);}
+  
+  .damage-grid{display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-bottom:20px;}
+  .damage-spot{background:var(--panel2); border:2px solid rgba(193,95,60,0.3); border-radius:14px;
+    padding:16px; text-align:center; cursor:pointer; transition:all 0.12s; position:relative;}
+  .damage-spot:hover{border-color:var(--rust); transform:scale(1.03); box-shadow:0 0 20px rgba(193,95,60,0.2);}
+  .damage-spot.fixed{border-color:var(--good); background:rgba(95,203,90,0.08); opacity:0.5; pointer-events:none;}
+  .damage-spot .damage-icon{font-size:32px; margin-bottom:6px;}
+  .damage-spot .damage-label{font-size:12px; font-weight:700; color:var(--paper);}
+  .damage-spot .damage-progress{font-size:10px; color:var(--paper-dim); margin-top:4px;}
+  
+  .fluid-tanks{display:grid; grid-template-columns:repeat(2,1fr); gap:14px;}
+  .fluid-tank{background:var(--panel2); border:2px solid rgba(58,160,255,0.3); border-radius:14px;
+    padding:16px; position:relative; overflow:hidden;}
+  .fluid-tank .tank-label{font-size:13px; font-weight:700; color:var(--paper); margin-bottom:8px;}
+  .fluid-tank .tank-visual{height:80px; background:rgba(0,0,0,0.4); border-radius:8px; position:relative; overflow:hidden;
+    border:1px solid rgba(255,255,255,0.06);}
+  .fluid-tank .tank-fill{position:absolute; bottom:0; left:0; right:0; background:linear-gradient(180deg, rgba(58,160,255,0.8), rgba(58,160,255,1));
+    transition:height 0.3s;}
+  .fluid-tank.oil .tank-fill{background:linear-gradient(180deg, rgba(60,40,20,0.9), rgba(40,20,10,1));}
+  .fluid-tank.washer .tank-fill{background:linear-gradient(180deg, rgba(100,200,255,0.8), rgba(50,150,255,1));}
+  .fluid-tank.brake .tank-fill{background:linear-gradient(180deg, rgba(255,200,100,0.8), rgba(255,180,60,1));}
+  .fluid-tank .tank-percent{position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+    font-size:18px; font-weight:800; color:#fff; text-shadow:0 2px 8px rgba(0,0,0,0.8); z-index:1;}
+  .fluid-tank .tank-btn{margin-top:10px;}
+  
+  .mini-game-area{background:var(--panel2); border-radius:16px; padding:20px; border:2px solid rgba(255,255,255,0.06);}
+  .game-canvas{width:100%; height:280px; background:linear-gradient(135deg, #0f0f12, #1a1a20);
+    border-radius:12px; cursor:crosshair; border:2px solid rgba(255,255,255,0.08); touch-action:none;}
+  .game-instructions{text-align:center; margin-bottom:12px; font-size:13px; color:var(--paper-dim); line-height:1.6;}
+  .game-progress{margin-top:14px;}
+  .game-progress-label{font-size:12px; color:var(--paper-dim); margin-bottom:6px; display:flex; justify-content:space-between;}
+  .game-progress-bar{height:12px; background:rgba(0,0,0,0.4); border-radius:20px; overflow:hidden; border:1px solid rgba(255,255,255,0.1);}
+  .game-progress-fill{height:100%; background:linear-gradient(90deg, var(--rust), var(--gold)); transition:width 0.2s; border-radius:20px;}
+  
+  .complete-banner{background:linear-gradient(135deg, rgba(95,203,90,0.15), rgba(46,125,50,0.15));
+    border:2px solid var(--good); border-radius:16px; padding:20px; text-align:center; margin:20px;}
+  .complete-banner .banner-icon{font-size:48px; margin-bottom:10px;}
+  .complete-banner .banner-text{font-size:18px; font-weight:800; color:var(--good); margin-bottom:6px;}
+  .complete-banner .banner-sub{font-size:13px; color:var(--paper-dim);}
+  
+  .repair-summary{padding:20px; background:var(--panel2); margin:16px; border-radius:12px;}
+  .summary-row{display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid rgba(255,255,255,0.04);}
+  .summary-row:last-child{border:none; font-weight:800; font-size:16px; color:var(--gold);}
+  .profit{font-size:13px; margin-top:4px; font-weight:700;}
+  .profit.pos{color:var(--good);}
+  .profit.neg{color:var(--bad);}
+  .empty{text-align:center; color:var(--paper-dim); padding:50px 20px; font-size:15px; line-height:1.8;}
+
+  #toast{position:fixed; left:50%; top:24px; transform:translateX(-50%) translateY(-60px);
+    background:var(--panel); border:1px solid var(--gold); color:var(--paper); padding:12px 24px;
+    border-radius:30px; font-size:14px; font-weight:700; z-index:50; opacity:0; transition:all .3s cubic-bezier(0.34, 1.56, 0.64, 1); box-shadow:0 8px 30px rgba(0,0,0,0.6);}
+  #toast.show{opacity:1; transform:translateX(-50%) translateY(0);}
+
+  .save-badge{position:fixed; bottom:96px; right:16px; background:rgba(0,0,0,0.5); backdrop-filter:blur(8px);
+    padding:4px 12px; border-radius:20px; font-size:10px; color:var(--paper-dim); z-index:3; border:1px solid rgba(255,255,255,0.04);}
+
+  /* save modal */
+  .save-area{background:var(--panel2); border-radius:16px; padding:14px; margin:8px 0; border:1px solid rgba(255,255,255,0.04);}
+  .save-area textarea{width:100%; height:80px; background:#0f0f12; border:1px solid rgba(255,255,255,0.06); border-radius:10px;
+    color:var(--paper); padding:10px; font-size:11px; font-family:monospace; resize:vertical;}
+  .save-area input{width:100%; padding:14px; border-radius:12px; border:1px solid rgba(255,255,255,0.06);
+    background:#0f0f12; color:var(--paper); font-size:18px; text-align:center; font-family:monospace; letter-spacing:8px;}
+  .save-area .label{font-size:12px; color:var(--paper-dim); margin-bottom:8px; display:block; font-weight:600;}
+  .save-actions{display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;}
+  .save-actions .btn{flex:1; text-align:center; padding:8px 10px; min-width:80px;}
+  .btn.import-btn{background:var(--fluid);}
+  .btn.export-btn{background:var(--gold); color:#1c1608;}
+  .btn.copy-btn{background:var(--good);}
+  
+  .code-display{background:linear-gradient(135deg, #0f0f12, #1a1a20); border:2px solid var(--gold); border-radius:16px; padding:24px; 
+    text-align:center; margin:10px 0; font-size:38px; font-weight:900; letter-spacing:8px; 
+    color:var(--gold); font-family:monospace; user-select:all; box-shadow:0 0 40px rgba(212,166,58,0.1);}
+  .code-display small{display:block; font-size:12px; color:var(--paper-dim); font-weight:400; letter-spacing:0; margin-top:8px;}
+
+  /* Negotiate modal */
+  #negotiateOverlay{z-index:30;}
+  .neg-sheet{background:var(--panel); border-radius:24px; padding:28px 24px; width:100%; max-width:420px;
+    box-shadow:0 -20px 60px rgba(0,0,0,0.9); animation:slideUp .2s ease-out; border:1px solid rgba(255,255,255,0.06);}
+  .neg-title{font-size:18px; font-weight:800; margin-bottom:4px;}
+  .neg-sub{font-size:13px; color:var(--paper-dim); margin-bottom:18px;}
+  .neg-car-price{font-size:22px; font-weight:900; color:var(--gold); margin-bottom:6px;}
+  .neg-range-hint{font-size:11px; color:var(--paper-dim); margin-bottom:14px;}
+  .neg-input-wrap{position:relative; margin-bottom:6px;}
+  .neg-input{width:100%; padding:14px 50px 14px 18px; border-radius:14px; border:2px solid rgba(255,255,255,0.1);
+    background:#0f0f12; color:var(--paper); font-size:20px; font-weight:800; font-family:inherit;
+    text-align:right; outline:none; transition:border-color .2s;}
+  .neg-input:focus{border-color:var(--gold);}
+  .neg-input-suffix{position:absolute; right:14px; top:50%; transform:translateY(-50%);
+    font-size:16px; font-weight:700; color:var(--paper-dim); pointer-events:none;}
+  .neg-chance-bar{height:8px; border-radius:20px; background:rgba(255,255,255,0.07);
+    margin:10px 0 6px; overflow:hidden;}
+  .neg-chance-fill{height:100%; border-radius:20px; transition:width .25s, background .25s;}
+  .neg-chance-label{font-size:12px; font-weight:700; margin-bottom:16px;}
+  .neg-actions{display:flex; gap:10px;}
+  .neg-actions .btn{flex:1; padding:10px; font-size:13px;}
+  .btn.neg-confirm{background:linear-gradient(135deg, #ff6b35, #f7931e);}
+  .btn.neg-cancel{background:rgba(255,255,255,0.07); color:var(--paper-dim);}
+
+  /* Stand shop & grid */
+  .stand-card{background:var(--panel2); border-radius:18px; padding:16px; margin-bottom:12px;
+    border:2px solid rgba(255,255,255,0.06); position:relative; overflow:hidden;}
+  .stand-card.tier1{border-color:rgba(138,138,138,0.3);}
+  .stand-card.tier2{border-color:rgba(21,101,192,0.4);}
+  .stand-card.tier3{border-color:rgba(46,125,50,0.45);}
+  .stand-card.tier4{border-color:rgba(253,216,53,0.5);}
+  .stand-name{font-size:16px; font-weight:800; margin-bottom:4px;}
+  .stand-desc{font-size:12px; color:var(--paper-dim); margin-bottom:10px; line-height:1.5;}
+  .stand-bonus{font-size:13px; font-weight:700; color:var(--good); margin-bottom:10px;}
+  .btn.stand-buy{background:linear-gradient(135deg, #2e7d32, #1b5e20); color:#fff;}
+  .btn.stand-buy:disabled{opacity:0.3;}
+
+  /* Stand slots grid overlay */
+  #standGridOverlay{z-index:25;}
+  .stand-grid-sheet{background:var(--panel); border-radius:24px 24px 0 0; width:100%; max-width:560px;
+    max-height:80vh; display:flex; flex-direction:column; overflow:hidden;
+    box-shadow:0 -20px 60px rgba(0,0,0,0.9); animation:slideUp .22s ease-out;}
+  .stand-slots{display:grid; grid-template-columns:repeat(3,1fr); gap:10px; padding:16px;}
+  .stand-slot{background:var(--panel2); border-radius:14px; border:2px dashed rgba(255,255,255,0.1);
+    min-height:100px; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    cursor:pointer; transition:all 0.15s; padding:10px; text-align:center; font-size:11px; color:var(--paper-dim);}
+  .stand-slot.has-stand{border-style:solid; border-color:var(--slot-color,#8a8a8a);}
+  .stand-slot.has-car{background:rgba(95,203,90,0.08); border-color:var(--good);}
+  .stand-slot:hover{background:rgba(255,255,255,0.04);}
+  .stand-slot .slot-icon{font-size:26px; margin-bottom:4px;}
+  .stand-slot .slot-name{font-size:10px; font-weight:700; color:var(--paper);}
+  .stand-slot .slot-income{font-size:10px; color:var(--good); font-weight:700; margin-top:2px;}
+  .stand-slot .slot-action{font-size:9px; color:var(--paper-dim); margin-top:3px;}
+
+  /* Car picker for stand */
+  #carPickerOverlay{z-index:30;}
+  .car-pick-card{background:var(--panel2); border-radius:14px; padding:12px 14px; margin-bottom:10px;
+    display:flex; gap:12px; align-items:center; cursor:pointer; border:2px solid rgba(255,255,255,0.05);
+    transition:all 0.12s;}
+  .car-pick-card:hover{border-color:var(--good); background:rgba(95,203,90,0.06);}
+  .car-pick-card:active{transform:scale(0.97);}
+
+  /* Income HUD ticker */
+  #incomeHud{color:var(--good); font-size:12px; font-weight:700;}
+
+  .zone-btn.stands{border-color:rgba(46,125,50,0.4); background:linear-gradient(180deg,#1a4020,#0f2a14);}
+
+  /* Rotator animation for radio cassette spindles */
+  @keyframes spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+  .spindle.playing {
+    animation: spin 3s linear infinite;
+  }
+
+  /* Bitcoin UI */
+  .hud-btc{color:#f7931a;font-size:18px;font-variant-numeric:tabular-nums;text-shadow:0 0 30px rgba(247,147,26,0.2);}
+  .zone-btn.btc-market{border-color:rgba(247,147,26,0.4);background:linear-gradient(180deg,#3a2a10,#1a1508);}
+  .zone-btn.atm{border-color:rgba(100,200,100,0.3);background:linear-gradient(180deg,#1a3a2a,#0f2018);}
+  .stand-card.btc{border-color:rgba(247,147,26,0.5);}
+  .btc-price{color:#f7931a;font-weight:800;font-size:18px;text-shadow:0 0 20px rgba(247,147,26,0.15);}
+  .stand-tabs{display:flex;gap:0;margin-bottom:0;}
+  .stand-tab-btn{flex:1;padding:12px;text-align:center;font-weight:700;font-size:13px;cursor:pointer;border:none;background:var(--panel2);color:var(--paper-dim);transition:all .15s;border-bottom:3px solid transparent;}
+  .stand-tab-btn.active{color:var(--paper);border-bottom-color:var(--gold);background:rgba(255,255,255,0.04);}
+  .stand-tab-btn:first-child{border-radius:12px 0 0 0;}
+  .stand-tab-btn:last-child{border-radius:0 12px 0 0;}
+  /* Stand upgrade (roulette) */
+  .upgrade-stand-card{background:var(--panel2); border-radius:18px; padding:14px 16px; margin-bottom:12px; display:flex; gap:12px; align-items:center;
+    border-left:4px solid var(--slot-color,#8a8a8a);}
+  .upgrade-stand-card .usc-icon{font-size:28px; flex-shrink:0;}
+  .upgrade-stand-card .usc-info{flex:1; min-width:0;}
+  .upgrade-stand-card .usc-name{font-weight:800; font-size:14px;}
+  .upgrade-stand-card .usc-sub{font-size:11px; color:var(--paper-dim); margin-top:2px;}
+  .upgrade-stand-card .usc-mult{font-size:12px; color:var(--gold); font-weight:700; margin-top:2px;}
+  .upgrade-back-row{padding:0 0 12px;}
+  .upgrade-back-btn{background:var(--panel2); border:1px solid rgba(255,255,255,0.06); color:var(--paper);
+    border-radius:30px; padding:8px 16px; font-size:12px; font-weight:700; cursor:pointer;}
+  .upgrade-target{background:var(--panel2); border-radius:18px; padding:16px 18px; margin:0 0 14px; display:flex; gap:14px; align-items:center;
+    border-left:4px solid var(--slot-color,#8a8a8a);}
+  .upgrade-target .usc-icon{font-size:32px;}
+  .upgrade-tiers{display:grid; grid-template-columns:repeat(3,1fr); gap:8px; padding:0 0 14px;}
+  .upgrade-tier-btn{background:var(--panel2); border:2px solid rgba(255,255,255,0.06); color:var(--paper);
+    border-radius:14px; padding:10px 6px; text-align:center; cursor:pointer; transition:all .12s;}
+  .upgrade-tier-btn .ut-x{font-size:16px; font-weight:800;}
+  .upgrade-tier-btn .ut-chance{font-size:10px; color:var(--paper-dim); margin-top:2px;}
+  .upgrade-tier-btn.active{border-color:var(--gold); background:rgba(240,192,64,0.1);}
+  .upgrade-wheel-wrap{display:flex; flex-direction:column; align-items:center; padding:6px 0 12px;}
+  .upgrade-wheel-outer{position:relative; width:210px; height:210px; margin-bottom:14px;}
+  .upgrade-wheel-pointer{position:absolute; top:-6px; left:50%; transform:translateX(-50%); width:0; height:0;
+    border-left:11px solid transparent; border-right:11px solid transparent; border-top:18px solid var(--gold); z-index:2; filter:drop-shadow(0 2px 3px rgba(0,0,0,0.5));}
+  .upgrade-wheel{width:100%; height:100%; border-radius:50%; border:6px solid var(--panel2);
+    box-shadow:0 0 0 2px rgba(255,255,255,0.05), inset 0 0 20px rgba(0,0,0,0.4);
+    transition:transform 4.2s cubic-bezier(.15,.75,.2,1);}
+  .upgrade-wheel-center{position:absolute; top:50%; left:50%; width:34px; height:34px; margin:-17px 0 0 -17px;
+    border-radius:50%; background:var(--panel); border:3px solid var(--gold); display:flex; align-items:center; justify-content:center; font-size:14px; z-index:2;}
+  .upgrade-chance-label{font-size:12px; color:var(--paper-dim); margin-bottom:12px; text-align:center;}
+  .upgrade-chance-label b{color:var(--good);}
+  .upgrade-spin-btn{background:linear-gradient(135deg, #c15f3c, #8f4429); color:#fff; border:none; border-radius:30px;
+    padding:14px 32px; font-size:15px; font-weight:800; cursor:pointer; box-shadow:0 4px 0 rgba(0,0,0,0.4);}
+  .upgrade-spin-btn:disabled{opacity:0.4;}
+  .upgrade-spin-btn:active{transform:translateY(3px); box-shadow:0 1px 0 rgba(0,0,0,0.4);}
+  .upgrade-warn{font-size:11px; color:var(--bad); text-align:center; margin-top:10px; opacity:0.85; padding-bottom:6px;}
+  .upgrade-result-banner{text-align:center; font-size:16px; font-weight:800; padding:10px; border-radius:12px; margin:0 0 14px;}
+  .upgrade-result-banner.win{background:rgba(95,203,90,0.15); color:var(--good);}
+  .upgrade-result-banner.lose{background:rgba(224,69,60,0.15); color:var(--bad);}
+  .atm-exchange{background:var(--panel2);border-radius:16px;padding:20px;border:2px solid rgba(247,147,26,0.3);}
+  .atm-input{width:100%;padding:14px;border-radius:12px;border:2px solid rgba(255,255,255,0.1);background:#0f0f12;color:var(--paper);font-size:20px;font-weight:800;text-align:center;outline:none;font-family:inherit;}
+  .atm-input:focus{border-color:#f7931a;}
+  .atm-rate{text-align:center;font-size:13px;color:var(--paper-dim);margin:10px 0;}
+  .btn.atm-buy{background:linear-gradient(135deg,#f7931a,#e6850f);}
+  .btn.atm-sell{background:linear-gradient(135deg,#4caf50,#388e3c);}
+  .secret-glow{animation:secretPulse 2s ease-in-out infinite;}
+  @keyframes secretPulse{0%,100%{box-shadow:0 0 20px rgba(0,0,0,0.9), 0 0 5px rgba(255,255,255,0.05);}50%{box-shadow:0 0 40px rgba(0,0,0,1), 0 0 10px rgba(255,255,255,0.1);}}
+</style>
+</head>
+<body>
+
+<canvas id="game" tabindex="0"></canvas>
+
+<div id="hud">
+  <div style="display:flex;gap:8px;align-items:center;">
+    <div class="hud-pill hud-money" id="moneyDisplay">0 ₴</div>
+    <div class="hud-pill hud-btc" id="btcDisplay">₿ 0.000</div>
+  </div>
+  <div class="hud-pill hud-keys" id="keysHint">
+    <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>
+    <span style="margin:0 2px">или</span>
+    <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd>
+  </div>
+  <div class="hud-pill hud-version" id="incomeHud">+0 ₴/с</div>
+</div>
+
+<div id="hint"></div>
+
+<div id="buttons">
+  <button class="zone-btn garage" id="openGarage"><span class="ico">🔧</span>Гараж (<span id="garageCount">0</span>)</button>
+  <button class="zone-btn save-btn" id="openRadio" style="border-color:rgba(58,160,255,0.3); background:linear-gradient(180deg, #1b3a5a, #0f2238); flex:0.4; min-width:60px;"><span class="ico">📻</span></button>
+  <button class="zone-btn save-btn" id="openSave"><span class="ico">💾</span></button>
+</div>
+
+<div id="enterBtnWrap" style="position:fixed; bottom:100px; left:0; right:0; display:none; justify-content:center; z-index:7; padding:0 30px;">
+  <button class="zone-btn" id="enterBtn" style="background:linear-gradient(180deg,#2e7d32,#1b5e20); border-color:rgba(95,203,90,0.5); font-size:16px; padding:16px 40px; box-shadow:0 6px 0 #0a0a0c, 0 0 30px rgba(95,203,90,0.2); min-width:200px;">
+    <span class="ico" id="enterBtnIco">🚪</span><span id="enterBtnText">Войти</span>
+  </button>
+</div>
+
+<div id="stick-base"></div>
+<div id="stick-nub"></div>
+
+<div class="overlay" id="marketOverlay">
+  <div class="sheet">
+    <div class="sheet-head">
+      <div>
+        <h2>🚗 Авторынок</h2>
+        <div class="sub">Найди выгодное предложение и торгуйся!</div>
+      </div>
+      <button class="close-btn" data-close="marketOverlay">✕</button>
+    </div>
+    <div class="refresh-row"><button class="refresh-btn" id="refreshMarket">↻ Обновить</button></div>
+    <div class="sheet-body" id="marketList"></div>
+  </div>
+</div>
+
+<div class="overlay" id="garageOverlay">
+  <div class="sheet">
+    <div class="sheet-head">
+      <div>
+        <h2>🔧 Гараж</h2>
+        <div class="sub">Восстанови и продай с прибылью</div>
+      </div>
+      <button class="close-btn" data-close="garageOverlay">✕</button>
+    </div>
+    <div class="refresh-row">
+      <button class="refresh-btn" id="openStandGrid">🪑 Площадка стендов (<span id="standCount">0</span>)</button>
+      <button class="refresh-btn" id="openUpgradeStand">🎡 Апгрейд стендов</button>
+    </div>
+    <div class="sheet-body" id="garageList"></div>
+  </div>
+</div>
+
+<div class="overlay" id="saveOverlay">
+  <div class="sheet">
+    <div class="sheet-head">
+      <div>
+        <h2>💾 Сохранения</h2>
+        <div class="sub">Копируйте код для переноса между версиями</div>
+      </div>
+      <button class="close-btn" data-close="saveOverlay">✕</button>
+    </div>
+    <div class="sheet-body">
+      <div class="save-area">
+        <span class="label">📤 Ваш код для переноса</span>
+        <div class="code-display" id="codeDisplay">
+          <span id="codeNumber">000000</span>
+          <small>Скопируйте код для новой версии</small>
+        </div>
+        <div class="save-actions">
+          <button class="btn copy-btn" id="copyCode">📋 Копировать</button>
+          <button class="btn export-btn" id="refreshCode">🔄 Новый код</button>
+        </div>
+      </div>
+      <div class="save-area">
+        <span class="label">📥 Вставьте код из старой версии</span>
+        <input type="text" id="importCodeInput" placeholder="000000" maxlength="6">
+        <div class="save-actions">
+          <button class="btn import-btn" id="importCodeBtn">📥 Загрузить</button>
+        </div>
+      </div>
+      <div style="margin-top:10px; font-size:12px; color:var(--paper-dim); text-align:center; opacity:0.6;">
+        💡 Код сохраняется в браузере. При выходе новой версии скопируйте код.
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="negotiateOverlay" style="align-items:center; padding:20px;">
+  <div class="neg-sheet">
+    <div class="neg-title">🤝 Торг</div>
+    <div class="neg-sub" id="negCarName">Toyota Camry</div>
+    <div style="font-size:12px; color:var(--paper-dim); margin-bottom:4px;">Цена продавца</div>
+    <div class="neg-car-price" id="negAskPrice">0 ₴</div>
+    <div class="neg-range-hint" id="negRangeHint">Минимально возможная цена: <b id="negMinPrice">0 ₴</b></div>
+    <div class="neg-input-wrap">
+      <input class="neg-input" type="number" id="negInput" placeholder="Ваша цена" min="0">
+      <span class="neg-input-suffix">₴</span>
+    </div>
+    <div class="neg-chance-bar"><div class="neg-chance-fill" id="negChanceFill" style="width:0%"></div></div>
+    <div class="neg-chance-label" id="negChanceLabel">Введите сумму</div>
+    <div class="neg-actions">
+      <button class="btn neg-cancel" id="negCancel">Отмена</button>
+      <button class="btn neg-confirm" id="negConfirm">Предложить</button>
+    </div>
+  </div>
+</div>
+
+<!-- Stand Shop -->
+<div class="overlay" id="standShopOverlay">
+  <div class="sheet">
+    <div class="sheet-head">
+      <div>
+        <h2>🏪 Магазин стендов</h2>
+        <div class="sub">Поставь стенд, выставь машину — получай доход</div>
+      </div>
+      <button class="close-btn" data-close="standShopOverlay">✕</button>
+    </div>
+    <div class="stand-tabs">
+      <button class="stand-tab-btn active" data-stand-tab="normal">💰 Обычные</button>
+      <button class="stand-tab-btn" data-stand-tab="btc">₿ Биткоин</button>
+    </div>
+    <div class="sheet-body" id="standShopList"></div>
+    <div class="sheet-body" id="btcStandShopList" style="display:none;"></div>
+  </div>
+</div>
+
+<!-- Radio Overlay -->
+<div class="overlay" id="radioOverlay">
+  <div class="sheet" style="max-width: 440px;">
+    <div class="sheet-head">
+      <div>
+        <h2>📻 Магнитола</h2>
+        <div class="sub">Включи музыку для бодрого перекупа</div>
+      </div>
+      <button class="close-btn" data-close="radioOverlay">✕</button>
+    </div>
+    <div class="sheet-body" style="background: #111116; padding: 24px;">
+      <!-- Cassette Design -->
+      <div class="cassette-deck" style="position: relative; width: 100%; height: 160px; background: #22222a; border: 4px solid #33333f; border-radius: 16px; padding: 10px; box-shadow: inset 0 0 20px rgba(0,0,0,0.8); overflow: hidden;">
+        <div class="cassette-label" style="background: linear-gradient(180deg, #f0c040, #ff6b35); height: 60px; border-radius: 8px; display: flex; flex-direction: column; justify-content: center; align-items: center; color: #111; font-weight: 800; font-size: 13px; text-transform: uppercase; letter-spacing: 1px; padding: 0 10px; text-align: center; border: 2px solid #111;">
+          <span id="cassetteStationName" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%;">Радио Выключено</span>
+          <span style="font-size: 9px; font-weight: 400; opacity: 0.8; margin-top: 4px;-webkit-text-fill-color: #111;">Super Ferro Extra I</span>
+        </div>
+        
+        <!-- Spindles -->
+        <div style="display: flex; justify-content: space-around; margin-top: 15px; padding: 0 40px;">
+          <div class="spindle" id="spindleLeft" style="width: 34px; height: 34px; border-radius: 50%; background: #111; border: 4px dashed #666; display: flex; align-items: center; justify-content: center; transition: transform 0.1s linear;">
+            <div style="width: 10px; height: 10px; border-radius: 50%; background: #444;"></div>
+          </div>
+          <div class="spindle" id="spindleRight" style="width: 34px; height: 34px; border-radius: 50%; background: #111; border: 4px dashed #666; display: flex; align-items: center; justify-content: center; transition: transform 0.1s linear;">
+            <div style="width: 10px; height: 10px; border-radius: 50%; background: #444;"></div>
+          </div>
+        </div>
+      </div>
+      
+      <!-- Visualizer and controls -->
+      <div style="margin-top: 20px;">
+        <div class="visualizer" style="display: flex; gap: 4px; height: 30px; align-items: flex-end; justify-content: center; margin-bottom: 15px;">
+          <div class="v-bar" style="width: 6px; height: 5%; background: var(--gold); border-radius: 3px; transition: height 0.08s;"></div>
+          <div class="v-bar" style="width: 6px; height: 5%; background: var(--gold); border-radius: 3px; transition: height 0.08s;"></div>
+          <div class="v-bar" style="width: 6px; height: 5%; background: var(--gold); border-radius: 3px; transition: height 0.08s;"></div>
+          <div class="v-bar" style="width: 6px; height: 5%; background: var(--gold); border-radius: 3px; transition: height 0.08s;"></div>
+          <div class="v-bar" style="width: 6px; height: 5%; background: var(--gold); border-radius: 3px; transition: height 0.08s;"></div>
+          <div class="v-bar" style="width: 6px; height: 5%; background: var(--gold); border-radius: 3px; transition: height 0.08s;"></div>
+          <div class="v-bar" style="width: 6px; height: 5%; background: var(--gold); border-radius: 3px; transition: height 0.08s;"></div>
+          <div class="v-bar" style="width: 6px; height: 5%; background: var(--gold); border-radius: 3px; transition: height 0.08s;"></div>
+        </div>
+        
+        <!-- Audio selector -->
+        <select id="stationSelect" style="width: 100%; padding: 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.1); background: #18181c; color: var(--paper); font-size: 14px; font-weight: 700; margin-bottom: 15px; outline: none;">
+          <option value="https://stream.nightride.fm/nightride.mp3">📻 Nightride FM (Synthwave / Ретро)</option>
+        </select>
+        
+        <!-- Controls row -->
+        <div style="display: flex; gap: 10px; align-items: center;">
+          <button class="btn" id="radioPlayBtn" style="flex: 1.5; background: var(--good); padding: 12px; font-size: 14px;">▶ PLAY</button>
+          <button class="btn" id="radioStopBtn" style="flex: 1; background: var(--bad); padding: 12px; font-size: 14px;">⏹ STOP</button>
+        </div>
+        
+        <!-- Volume slider -->
+        <div style="margin-top: 15px; display: flex; align-items: center; gap: 10px;">
+          <span style="font-size: 12px; color: var(--paper-dim);">🔊</span>
+          <input type="range" id="radioVolume" min="0" max="100" value="50" style="flex: 1; accent-color: var(--gold);">
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ATM Overlay -->
+<div class="overlay" id="atmOverlay">
+  <div class="sheet" style="max-width:440px;">
+    <div class="sheet-head">
+      <div>
+        <h2>🏧 Банкомат</h2>
+        <div class="sub">Обмен валют: 3 000 000 ₴ = 1 ₿</div>
+      </div>
+      <button class="close-btn" data-close="atmOverlay">✕</button>
+    </div>
+    <div class="sheet-body" style="padding:24px;">
+      <div class="atm-exchange">
+        <div style="text-align:center;margin-bottom:16px;">
+          <div style="font-size:14px;color:var(--paper-dim);">Ваш баланс</div>
+          <div style="font-size:20px;font-weight:800;color:var(--gold);margin-top:4px;" id="atmMoney">0 ₴</div>
+          <div style="font-size:18px;font-weight:800;color:#f7931a;margin-top:4px;" id="atmBtc">₿ 0.000</div>
+        </div>
+        <div style="font-size:14px;font-weight:700;margin-bottom:8px;color:var(--paper);">💰 → ₿ Купить биткоин</div>
+        <div style="display:flex;gap:10px;margin-bottom:6px;">
+          <input type="number" class="atm-input" id="atmBuyInput" placeholder="Сумма ₴" style="flex:1;">
+          <button class="btn atm-buy" id="atmBuyBtn" style="padding:14px 20px;">Купить ₿</button>
+        </div>
+        <div id="atmBuyPreview" class="atm-rate"></div>
+        <div style="border-top:1px solid rgba(255,255,255,0.06);margin:16px 0;"></div>
+        <div style="font-size:14px;font-weight:700;margin-bottom:8px;color:var(--paper);">₿ → 💰 Продать биткоин</div>
+        <div style="display:flex;gap:10px;margin-bottom:6px;">
+          <input type="number" class="atm-input" id="atmSellInput" placeholder="Кол-во ₿" step="0.001" style="flex:1;">
+          <button class="btn atm-sell" id="atmSellBtn" style="padding:14px 20px;">Продать ₿</button>
+        </div>
+        <div id="atmSellPreview" class="atm-rate"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- BTC Market Overlay -->
+<div class="overlay" id="btcMarketOverlay">
+  <div class="sheet">
+    <div class="sheet-head">
+      <div>
+        <h2>₿ Крипто-рынок</h2>
+        <div class="sub">Элитные авто за биткоины. Шанс на секретку! 🖤</div>
+      </div>
+      <button class="close-btn" data-close="btcMarketOverlay">✕</button>
+    </div>
+    <div class="refresh-row"><button class="refresh-btn" id="refreshBtcMarket">↻ Обновить</button></div>
+    <div class="sheet-body" id="btcMarketList"></div>
+  </div>
+</div>
+
+<!-- Offline Farming Overlay -->
+<div class="overlay" id="offlineOverlay">
+  <div class="sheet" style="max-width:360px; text-align:center; padding:30px 24px;">
+    <div style="font-size:50px; margin-bottom:15px;">💤</div>
+    <h2 style="margin:0 0 8px 0; font-size:22px;">Офлайн-доход!</h2>
+    <div class="sub" style="font-size:13px; color:var(--paper-dim); margin-bottom:20px;">Ваш автобизнес работал, пока вас не было!</div>
+    <div style="background:var(--panel2); border-radius:16px; padding:20px; border:1px solid rgba(255,255,255,0.04); margin-bottom:24px;">
+      <div style="font-size:12px; color:var(--paper-dim); margin-bottom:6px;">Время отсутствия: <span id="offlineTime" style="color:var(--paper); font-weight:700;">0 сек</span></div>
+      <div id="offlineEarnedMoney" style="font-size:24px; font-weight:900; color:var(--gold); display:none; margin:5px 0;">0 ₴</div>
+      <div id="offlineEarnedBtc" style="font-size:24px; font-weight:900; color:#f7931a; display:none; margin:5px 0;">₿ 0.000</div>
+    </div>
+    <button class="btn" id="claimOfflineBtn" style="background:var(--good); color:#fff; padding:14px; font-size:15px; width:100%; border-radius:30px;">
+      🎉 Забрать доход
+    </button>
+  </div>
+</div>
+
+<!-- Stand Grid -->
+<div class="overlay" id="standGridOverlay">
+  <div class="stand-grid-sheet">
+    <div class="sheet-head">
+      <div>
+        <h2>🔧 Площадка стендов</h2>
+        <div class="sub">Нажми на стенд чтобы поставить/убрать машину</div>
+      </div>
+      <button class="close-btn" data-close="standGridOverlay">✕</button>
+    </div>
+    <div class="stand-slots" id="standSlotsGrid"></div>
+  </div>
+</div>
+
+<!-- Stand Upgrade Roulette -->
+<div class="overlay" id="upgradeStandOverlay">
+  <div class="sheet">
+    <div class="sheet-head">
+      <div>
+        <h2>🎡 Апгрейд стендов</h2>
+        <div class="sub">Рискни стендом ради множителя дохода</div>
+      </div>
+      <button class="close-btn" data-close="upgradeStandOverlay">✕</button>
+    </div>
+
+    <!-- Phase 1: pick a stand -->
+    <div class="sheet-body" id="upgradePickPhase">
+      <div id="upgradeStandList"></div>
+    </div>
+
+    <!-- Phase 2: choose multiplier & spin -->
+    <div class="sheet-body" id="upgradeSpinPhase" style="display:none;">
+      <div class="upgrade-back-row">
+        <button class="upgrade-back-btn" id="upgradeBackBtn">← Выбрать другой стенд</button>
+      </div>
+      <div class="upgrade-target" id="upgradeTargetCard"></div>
+      <div class="upgrade-tiers" id="upgradeTiers"></div>
+      <div class="upgrade-result-banner" id="upgradeResultBanner" style="display:none;"></div>
+      <div class="upgrade-wheel-wrap">
+        <div class="upgrade-wheel-outer">
+          <div class="upgrade-wheel-pointer"></div>
+          <div class="upgrade-wheel" id="upgradeWheel"></div>
+          <div class="upgrade-wheel-center">🎯</div>
+        </div>
+        <div class="upgrade-chance-label" id="upgradeChanceLabel">Шанс успеха: <b>50%</b></div>
+        <button class="upgrade-spin-btn" id="upgradeSpinBtn">🎲 Апгрейд</button>
+        <div class="upgrade-warn">⚠️ Если стрелка не попадёт в зелёную зону — стенд будет потерян навсегда!</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Car Picker for stand -->
+<div class="overlay" id="carPickerOverlay">
+  <div class="sheet">
+    <div class="sheet-head">
+      <div>
+        <h2>🚗 Выбери машину</h2>
+        <div class="sub" id="carPickerSub">Выбери машину для стенда</div>
+      </div>
+      <button class="close-btn" data-close="carPickerOverlay">✕</button>
+    </div>
+    <div class="sheet-body" id="carPickerList"></div>
+  </div>
+</div>
+
+<!-- Repair mini-game -->
+<div class="overlay" id="repairOverlay" style="align-items:flex-end;">
+  <div class="repair-modal">
+    <div class="repair-header">
+      <div>
+        <div class="repair-title" id="repairCarName">Toyota Camry</div>
+        <div class="repair-subtitle" id="repairSubtitle">Ремонт кузова</div>
+      </div>
+      <button class="close-btn" data-close="repairOverlay">✕</button>
+    </div>
+    
+    <div class="repair-body">
+      <!-- Body repair stage -->
+      <div class="repair-stage active" id="bodyRepairStage">
+        <div class="car-preview">
+          <canvas id="carModelCanvas" class="car-3d" width="400" height="180"></canvas>
+          <div class="car-rotate">↻ Вращай пальцем / мышью</div>
+        </div>
+        
+        <div id="damageList" class="damage-grid"></div>
+        
+        <div id="miniGameArea" style="display:none;">
+          <div class="mini-game-area">
+            <div class="game-instructions" id="gameInstructions">
+              Нажимай на повреждения чтобы починить!
+            </div>
+            <canvas id="miniGameCanvas" class="game-canvas" width="400" height="280"></canvas>
+            <div class="game-progress">
+              <div class="game-progress-label">
+                <span id="gameProgressLabel">Прогресс</span>
+                <span id="gameProgressPercent">0%</span>
+              </div>
+              <div class="game-progress-bar">
+                <div class="game-progress-fill" id="gameProgressFill" style="width:0%"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        
+        <div id="bodyComplete" style="display:none;">
+          <div class="complete-banner">
+            <div class="banner-icon">🎉</div>
+            <div class="banner-text">Кузов восстановлен!</div>
+            <div class="banner-sub">Машина выглядит как новая</div>
+          </div>
+        </div>
+        
+        <div class="repair-summary">
+          <div class="summary-row">
+            <span>Стоимость ремонта:</span>
+            <span id="bodyRepairCost">0 ₴</span>
+          </div>
+          <div class="summary-row">
+            <span>Состояние кузова:</span>
+            <span id="bodyCondition">0%</span>
+          </div>
+        </div>
+      </div>
+      
+      <!-- Fluids stage -->
+      <div class="repair-stage" id="fluidsRepairStage">
+        <div class="car-preview">
+          <canvas id="carModelCanvas2" class="car-3d" width="400" height="180"></canvas>
+          <div class="car-rotate">🚗 Модель автомобиля</div>
+        </div>
+        
+        <div class="fluid-tanks">
+          <div class="fluid-tank">
+            <div class="tank-label">⛽ Бензин</div>
+            <div class="tank-visual">
+              <div class="tank-fill" id="fuelFill" style="height:0%"></div>
+              <div class="tank-percent" id="fuelPercent">0%</div>
+            </div>
+            <button class="btn fluid tank-btn" id="fillFuel">Залить ⛽</button>
+          </div>
+          
+          <div class="fluid-tank oil">
+            <div class="tank-label">🛢️ Масло</div>
+            <div class="tank-visual">
+              <div class="tank-fill" id="oilFill" style="height:0%"></div>
+              <div class="tank-percent" id="oilPercent">0%</div>
+            </div>
+            <button class="btn fluid tank-btn" id="fillOil">Залить 🛢️</button>
+          </div>
+          
+          <div class="fluid-tank washer">
+            <div class="tank-label">💦 Стеклоомыватель</div>
+            <div class="tank-visual">
+              <div class="tank-fill" id="washerFill" style="height:0%"></div>
+              <div class="tank-percent" id="washerPercent">0%</div>
+            </div>
+            <button class="btn fluid tank-btn" id="fillWasher">Залить 💦</button>
+          </div>
+          
+          <div class="fluid-tank brake">
+            <div class="tank-label">🔧 Тормозная жидкость</div>
+            <div class="tank-visual">
+              <div class="tank-fill" id="brakeFill" style="height:0%"></div>
+              <div class="tank-percent" id="brakePercent">0%</div>
+            </div>
+            <button class="btn fluid tank-btn" id="fillBrake">Залить 🔧</button>
+          </div>
+        </div>
+        
+        <div id="fluidsComplete" style="display:none;">
+          <div class="complete-banner">
+            <div class="banner-icon">💧</div>
+            <div class="banner-text">Все жидкости заменены!</div>
+            <div class="banner-sub">Машина готова к работе</div>
+          </div>
+        </div>
+        
+        <div class="repair-summary">
+          <div class="summary-row">
+            <span>Стоимость замены:</span>
+            <span id="fluidRepairCost">0 ₴</span>
+          </div>
+          <div class="summary-row">
+            <span>Уровень жидкостей:</span>
+            <span id="fluidCondition">0%</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+<div class="save-badge" id="saveBadge">💾 Автосохранение</div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------- STATE ----------
+  const defaultState = {
+    money: 150000,
+    bitcoin: 0,
+    owned: [],
+    market: [],
+    btcMarket: [],
+    nextUid: 1,
+    saveCode: null,
+    stands: [],       // купленные стенды: [{id, slotIdx, carUid|null}]
+    standIncome: 0,   // накопленный доход со стендов (начисляется тиками)
+    lastSaveTime: 0
+  };
+
+  let state = JSON.parse(JSON.stringify(defaultState));
+  let offlineEarnings = { money: 0, btc: 0 };
+
+  // ---------- RARITY SYSTEM ----------
+  const RARITIES = [
+    { id: 'common',    label: 'Обычный',     color: '#8a8a8a', glow: 'rgba(138,138,138,0.2)',  multiplier: 1.0,  emoji: '⚪' },
+    { id: 'uncommon',  label: 'Необычный',   color: '#1565c0', glow: 'rgba(21,101,192,0.28)',   multiplier: 1.15, emoji: '🔵' },
+    { id: 'rare',      label: 'Редкий',      color: '#2e7d32', glow: 'rgba(46,125,50,0.3)',     multiplier: 1.35, emoji: '🟢' },
+    { id: 'epic',      label: 'Эпический',   color: '#6a1ab8', glow: 'rgba(106,26,184,0.32)',   multiplier: 1.65, emoji: '🟣' },
+    { id: 'legendary', label: 'Легендарный', color: '#fdd835', glow: 'rgba(253,216,53,0.38)',   multiplier: 2.0,  emoji: '🌟' },
+    { id: 'mythic',    label: 'Мифический',  color: '#e53935', glow: 'rgba(229,57,53,0.38)',    multiplier: 2.5,  emoji: '🔴' },
+    { id: 'secret',   label: 'Черный',    color: '#1a1a1a', glow: 'rgba(212,166,58,0.6)',    multiplier: 5.0,  emoji: '🖤' }
+  ];
+
+  // ---------- CAR POOL WITH RARITY ----------
+  const CAR_POOL = [
+    // Common - бюджетные машины (серые оттенки)
+    {name:"Lada Granta", base:220000, rarity:'common', img:'https://via.placeholder.com/300x200/8a8a8a/ffffff?text=Lada+Granta'},
+    {name:"Lada Vesta", base:280000, rarity:'common', img:'https://via.placeholder.com/300x200/7a7a7a/ffffff?text=Lada+Vesta'},
+    {name:"Renault Logan", base:350000, rarity:'common', img:'https://via.placeholder.com/300x200/6a6a6a/ffffff?text=Renault+Logan'},
+    {name:"Chevrolet Niva", base:400000, rarity:'common', img:'https://via.placeholder.com/300x200/9a9a9a/ffffff?text=Chevrolet+Niva'},
+    {name:"Datsun on-DO", base:250000, rarity:'common', img:'https://via.placeholder.com/300x200/5a5a5a/ffffff?text=Datsun+on-DO'},
+    {name:"ZAZ Lanos", base:180000, rarity:'common', img:'https://via.placeholder.com/300x200/4a4a4a/ffffff?text=ZAZ+Lanos'},
+    // Uncommon - средний класс (голубые оттенки)
+    {name:"Hyundai Solaris", base:480000, rarity:'uncommon', img:'https://via.placeholder.com/300x200/1565c0/ffffff?text=Hyundai+Solaris'},
+    {name:"Kia Rio", base:500000, rarity:'uncommon', img:'https://via.placeholder.com/300x200/1976d2/ffffff?text=Kia+Rio'},
+    {name:"Ford Focus", base:460000, rarity:'uncommon', img:'https://via.placeholder.com/300x200/1e88e5/ffffff?text=Ford+Focus'},
+    {name:"VW Polo", base:440000, rarity:'uncommon', img:'https://via.placeholder.com/300x200/2196f3/ffffff?text=VW+Polo'},
+    {name:"Skoda Rapid", base:470000, rarity:'uncommon', img:'https://via.placeholder.com/300x200/42a5f5/ffffff?text=Skoda+Rapid'},
+    {name:"Nissan Almera", base:430000, rarity:'uncommon', img:'https://via.placeholder.com/300x200/0d47a1/ffffff?text=Nissan+Almera'},
+    {name:"Toyota Corolla", base:520000, rarity:'uncommon', img:'https://via.placeholder.com/300x200/1565c0/ffffff?text=Toyota+Corolla'},
+    // Rare - бизнес класс (зелёные оттенки)
+    {name:"Toyota Camry", base:680000, rarity:'rare', img:'https://via.placeholder.com/300x200/2e7d32/ffffff?text=Toyota+Camry'},
+    {name:"Honda Accord", base:660000, rarity:'rare', img:'https://via.placeholder.com/300x200/388e3c/ffffff?text=Honda+Accord'},
+    {name:"Mazda 6", base:640000, rarity:'rare', img:'https://via.placeholder.com/300x200/43a047/ffffff?text=Mazda+6'},
+    {name:"Subaru Outback", base:700000, rarity:'rare', img:'https://via.placeholder.com/300x200/4caf50/ffffff?text=Subaru+Outback'},
+    {name:"Lexus ES", base:780000, rarity:'rare', img:'https://via.placeholder.com/300x200/66bb6a/ffffff?text=Lexus+ES'},
+    {name:"Audi A4", base:720000, rarity:'rare', img:'https://via.placeholder.com/300x200/1b5e20/ffffff?text=Audi+A4'},
+    {name:"BMW 3 Series", base:740000, rarity:'rare', img:'https://via.placeholder.com/300x200/2e7d32/ffffff?text=BMW+3'},
+    // Epic - премиум класс (фиолетовые оттенки)
+    {name:"BMW 5 Series", base:920000, rarity:'epic', img:'https://via.placeholder.com/300x200/6a1ab8/ffffff?text=BMW+5'},
+    {name:"Mercedes E-Class", base:960000, rarity:'epic', img:'https://via.placeholder.com/300x200/7b1fa2/ffffff?text=Mercedes+E'},
+    {name:"Audi A6", base:900000, rarity:'epic', img:'https://via.placeholder.com/300x200/8e24aa/ffffff?text=Audi+A6'},
+    {name:"Lexus RX", base:980000, rarity:'epic', img:'https://via.placeholder.com/300x200/9c27b0/ffffff?text=Lexus+RX'},
+    {name:"Porsche Macan", base:1100000, rarity:'epic', img:'https://via.placeholder.com/300x200/ab47bc/ffffff?text=Porsche+Macan'},
+    {name:"Tesla Model 3", base:1050000, rarity:'epic', img:'https://via.placeholder.com/300x200/4a148c/ffffff?text=Tesla+M3'},
+    // Legendary - люксовые автомобили (жёлтые оттенки)
+    {name:"Porsche 911", base:1500000, rarity:'legendary', img:'https://via.placeholder.com/300x200/fdd835/000000?text=Porsche+911'},
+    {name:"Mercedes S-Class", base:1400000, rarity:'legendary', img:'https://via.placeholder.com/300x200/ffeb3b/000000?text=Mercedes+S'},
+    {name:"BMW 7 Series", base:1350000, rarity:'legendary', img:'https://via.placeholder.com/300x200/fff176/000000?text=BMW+7'},
+    {name:"Audi A8", base:1300000, rarity:'legendary', img:'https://via.placeholder.com/300x200/ffee58/000000?text=Audi+A8'},
+    {name:"Maserati Quattroporte", base:1450000, rarity:'legendary', img:'https://via.placeholder.com/300x200/f9a825/000000?text=Maserati'},
+    // Mythic - суперкары (красные оттенки)
+    {name:"Ferrari F8 Tributo", base:2000000, rarity:'mythic', img:'https://via.placeholder.com/300x200/e53935/ffffff?text=Ferrari+F8'},
+    {name:"Lamborghini Huracan", base:2200000, rarity:'mythic', img:'https://via.placeholder.com/300x200/d32f2f/ffffff?text=Lamborghini'},
+    {name:"McLaren 720S", base:2100000, rarity:'mythic', img:'https://via.placeholder.com/300x200/c62828/ffffff?text=McLaren+720S'},
+    {name:"Rolls-Royce Ghost", base:2500000, rarity:'mythic', img:'https://via.placeholder.com/300x200/b71c1c/ffffff?text=Rolls+Royce'},
+    {name:"Bugatti Veyron", base:3000000, rarity:'mythic', img:'https://via.placeholder.com/300x200/f44336/ffffff?text=Bugatti'},
+  ];
+
+  // ---------- BTC CAR POOL ----------
+  const BTC_CAR_POOL = [
+    // Epic (₿ 1-2)
+    {name:"Mercedes-AMG GT 63", base:3000000, rarity:'epic', btcBase:1.0, img:'https://via.placeholder.com/300x200/6a1ab8/ffffff?text=AMG+GT+63'},
+    {name:"BMW M5 Competition", base:3200000, rarity:'epic', btcBase:1.2, img:'https://via.placeholder.com/300x200/7b1fa2/ffffff?text=BMW+M5+CS'},
+    {name:"Audi RS6 Avant", base:3500000, rarity:'epic', btcBase:1.3, img:'https://via.placeholder.com/300x200/9c27b0/ffffff?text=Audi+RS6'},
+    {name:"Nissan GT-R Nismo", base:3800000, rarity:'epic', btcBase:1.5, img:'https://via.placeholder.com/300x200/4a148c/ffffff?text=GT-R+Nismo'},
+    // Legendary (₿ 3-5)
+    {name:"Audi RS7 Sportback", base:5000000, rarity:'legendary', btcBase:3.0, img:'https://via.placeholder.com/300x200/fdd835/000000?text=Audi+RS7'},
+    {name:"Porsche 911 Turbo S", base:6000000, rarity:'legendary', btcBase:4.0, img:'https://via.placeholder.com/300x200/ffeb3b/000000?text=911+Turbo+S'},
+    {name:"Mercedes-AMG S 63", base:5500000, rarity:'legendary', btcBase:3.5, img:'https://via.placeholder.com/300x200/fff176/000000?text=AMG+S63'},
+    // Mythic (₿ 6-10)
+    {name:"Lamborghini Aventador SVJ", base:8000000, rarity:'mythic', btcBase:7.0, img:'https://via.placeholder.com/300x200/e53935/ffffff?text=Aventador+SVJ'},
+    {name:"Ferrari SF90 Stradale", base:9000000, rarity:'mythic', btcBase:8.0, img:'https://via.placeholder.com/300x200/d32f2f/ffffff?text=SF90'},
+    {name:"McLaren P1", base:10000000, rarity:'mythic', btcBase:9.0, img:'https://via.placeholder.com/300x200/c62828/ffffff?text=McLaren+P1'},
+    // Secret (₿ 25) — самый быстрый Mercedes!
+    {name:"Mercedes-AMG ONE", base:25000000, rarity:'secret', btcBase:25.0, img:'https://via.placeholder.com/300x200/1a1a1a/f0c040?text=AMG+ONE'},
+  ];
+
+  const BTC_RARITY_WEIGHTS = {
+    epic:      96,
+    legendary: 3,
+    mythic:    1,
+    secret:     0.1
+  };
+
+  function getRarity(id) {
+    return RARITIES.find(r => r.id === id) || RARITIES[0];
+  }
+
+  // ---------- CODE SYSTEM ----------
+  function generateSaveCode() {
+    let code = '';
+    for (let i = 0; i < 6; i++) {
+      code += Math.floor(Math.random() * 10);
+    }
+    return code;
+  }
+
+  function encodeStateToCode() {
+    try {
+      const json = JSON.stringify(state);
+      return btoa(unescape(encodeURIComponent(json)));
+    } catch(e) { return null; }
+  }
+
+  function decodeStateFromCode(code) {
+    try {
+      const key = 'perekup_save_' + code;
+      const data = localStorage.getItem(key);
+      if (data) {
+        const parsed = JSON.parse(data);
+        if (typeof parsed.money === 'number' && Array.isArray(parsed.owned) && Array.isArray(parsed.market)) {
+          return parsed;
+        }
+      }
+      return null;
+    } catch(e) { return null; }
+  }
+
+  function saveStateToCode(code) {
+    try {
+      const key = 'perekup_save_' + code;
+      localStorage.setItem(key, JSON.stringify(state));
+      state.saveCode = code;
+      localStorage.setItem('perekup_current_code', code);
+      return true;
+    } catch(e) { return false; }
+  }
+
+  function getCurrentCode() {
+    return localStorage.getItem('perekup_current_code') || null;
+  }
+
+  // ---------- SAVE / LOAD ----------
+  function saveGame() {
+    try {
+      state.lastSaveTime = Date.now();
+      localStorage.setItem('perekup_save', JSON.stringify(state));
+      if (state.saveCode) saveStateToCode(state.saveCode);
+      const badge = document.getElementById('saveBadge');
+      badge.textContent = '✅ Сохранено';
+      clearTimeout(badge._timer);
+      badge._timer = setTimeout(() => badge.textContent = '💾 Автосохранение', 2000);
+    } catch(e) { console.warn('Save failed:', e); }
+  }
+
+  function loadGame() {
+    try {
+      const savedCode = getCurrentCode();
+      if (savedCode) {
+        const data = decodeStateFromCode(savedCode);
+        if (data) { state = data; state.saveCode = savedCode; return true; }
+      }
+      const data = localStorage.getItem('perekup_save');
+      if (data) {
+        const parsed = JSON.parse(data);
+        if (typeof parsed.money === 'number' && Array.isArray(parsed.owned) && Array.isArray(parsed.market)) {
+          state = parsed;
+          return true;
+        }
+      }
+    } catch(e) { console.warn('Load failed:', e); }
+    return false;
+  }
+
+  function autoSave() { saveGame(); updateCodeDisplay(); }
+
+  // ---------- HELPERS ----------
+  function rnd(min,max){ return Math.random()*(max-min)+min; }
+  function ri(min,max){ return Math.round(rnd(min,max)); }
+  function fmt(n){ return Math.round(n).toLocaleString('ru-RU') + " ₴"; }
+  function fmtBtc(n){ return '₿ ' + (Math.floor(n * 1000) / 1000).toFixed(3); }
+
+  function formatElapsed(sec) {
+    if (sec < 60) return sec + ' сек';
+    const min = Math.floor(sec / 60);
+    const s = sec % 60;
+    if (min < 60) return min + ' мин ' + s + ' сек';
+    const hr = Math.floor(min / 60);
+    const m = min % 60;
+    if (hr < 24) return hr + ' ч ' + m + ' мин';
+    const days = Math.floor(hr / 24);
+    const h = hr % 24;
+    return days + ' дн ' + h + ' ч';
+  }
+
+  function toast(msg){
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toast._h);
+    toast._h = setTimeout(()=>t.classList.remove('show'), 1800);
+  }
+
+  // ---------- REPAIR SYSTEM ----------
+  let currentRepairCar = null;
+  let repairState = {
+    carUid: null,  // Track which car we're repairing
+    damages: [],
+    fluids: { fuel: 0, oil: 0, washer: 0, brake: 0 },
+    currentDamage: null,
+    miniGameProgress: 0
+  };
+
+  function openRepairModal(carUid, repairType = 'body') {
+    const car = state.owned.find(c => c.uid === carUid);
+    if (!car) return;
+    
+    currentRepairCar = car;
+    document.getElementById('repairCarName').textContent = car.name;
+    
+    // Initialize repair state ONLY if car changed
+    if (!repairState.carUid || repairState.carUid !== carUid) {
+      repairState.carUid = carUid;
+      repairState.damages = generateDamages(car);
+      repairState.fluids = {
+        fuel: car.fluids || 0,
+        oil: car.fluids || 0,
+        washer: car.fluids || 0,
+        brake: car.fluids || 0
+      };
+    }
+    
+    // Show appropriate tab
+    document.querySelectorAll('.repair-tab').forEach(tab => {
+      tab.classList.toggle('active', tab.dataset.repairTab === repairType);
+    });
+    document.querySelectorAll('.repair-stage').forEach(stage => {
+      stage.classList.toggle('active', stage.id === repairType + 'RepairStage');
+    });
+    
+    renderRepairUI();
+    draw3DCar(car);
+    
+    document.getElementById('repairOverlay').classList.add('open');
+  }
+
+  function generateDamages(car) {
+    const bodyCondition = car.body || 0;
+    const damageTypes = [
+      { id: 'dent1', icon: '🔨', label: 'Вмятина капота', type: 'hammer', severity: 1 },
+      { id: 'dent2', icon: '🔨', label: 'Вмятина двери', type: 'hammer', severity: 1 },
+      { id: 'dent3', icon: '🔨', label: 'Вмятина крыла', type: 'hammer', severity: 1 },
+      { id: 'rust1', icon: '🧽', label: 'Ржавчина порога', type: 'rust', severity: 2 },
+      { id: 'rust2', icon: '🧽', label: 'Ржавчина арки', type: 'rust', severity: 2 },
+      { id: 'crack1', icon: '⚡', label: 'Трещина бампера', type: 'weld', severity: 3 },
+      { id: 'crack2', icon: '⚡', label: 'Трещина кузова', type: 'weld', severity: 3 }
+    ];
+    
+    // Reduce repair difficulty: fewer details to repair
+    const numDamages = Math.max(1, Math.floor((100 - bodyCondition) / 38));
+    const damages = [];
+    
+    for (let i = 0; i < Math.min(numDamages, 3); i++) {
+      const dmg = damageTypes[i % damageTypes.length];
+      damages.push({
+        ...dmg,
+        id: dmg.id + '_' + i,
+        fixed: false,
+        progress: 0
+      });
+    }
+    
+    return damages;
+  }
+
+  function renderRepairUI() {
+    const car = currentRepairCar;
+    if (!car) return;
+    
+    // Render body repair
+    const { bodyCost } = garageCalc(car);
+    document.getElementById('bodyRepairCost').textContent = fmt(bodyCost);
+    document.getElementById('bodyCondition').textContent = car.body + '%';
+    
+    const damageList = document.getElementById('damageList');
+    if (repairState.damages.every(d => d.fixed)) {
+      damageList.style.display = 'none';
+      document.getElementById('bodyComplete').style.display = 'block';
+    } else {
+      damageList.style.display = 'grid';
+      document.getElementById('bodyComplete').style.display = 'none';
+      damageList.innerHTML = repairState.damages.map(dmg => `
+        <div class="damage-spot ${dmg.fixed ? 'fixed' : ''}" data-damage="${dmg.id}">
+          <div class="damage-icon">${dmg.icon}</div>
+          <div class="damage-label">${dmg.label}</div>
+          <div class="damage-progress">${dmg.fixed ? '✅ Готово' : 'Нажми чинить'}</div>
+        </div>
+      `).join('');
+    }
+    
+    // Render fluids
+    const { fluidCost } = garageCalc(car);
+    document.getElementById('fluidRepairCost').textContent = fmt(fluidCost);
+    document.getElementById('fluidCondition').textContent = car.fluids + '%';
+    
+    updateFluidUI();
+  }
+
+  function updateFluidUI() {
+    const fluids = repairState.fluids;
+    ['fuel', 'oil', 'washer', 'brake'].forEach(type => {
+      const pct = Math.round(fluids[type]);
+      document.getElementById(type + 'Fill').style.height = pct + '%';
+      document.getElementById(type + 'Percent').textContent = pct + '%';
+      const btn = document.getElementById('fill' + type.charAt(0).toUpperCase() + type.slice(1));
+      if (btn) btn.disabled = (pct >= 100);
+    });
+    
+    const allFilled = Object.values(fluids).every(v => v >= 95);
+    document.getElementById('fluidsComplete').style.display = allFilled ? 'block' : 'none';
+  }
+
+  function draw3DCar(car) {
+    const canvas1 = document.getElementById('carModelCanvas');
+    const canvas2 = document.getElementById('carModelCanvas2');
+    
+    [canvas1, canvas2].forEach(canvas => {
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width, h = canvas.height;
+      
+      ctx.clearRect(0, 0, w, h);
+      
+      const rarity = getRarity(car.rarity);
+      
+      // Gradient background glow
+      const bgGlow = ctx.createRadialGradient(w/2, h/2, 10, w/2, h/2, w/2);
+      bgGlow.addColorStop(0, 'rgba(30, 30, 36, 0.9)');
+      bgGlow.addColorStop(1, '#111115');
+      ctx.fillStyle = bgGlow;
+      ctx.fillRect(0, 0, w, h);
+      
+      // Perspective Cyber Grid floor
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= w; i += 40) {
+        ctx.beginPath();
+        ctx.moveTo(i, h);
+        ctx.lineTo(w/2 + (i - w/2) * 0.4, h - 80);
+        ctx.stroke();
+      }
+      for (let y = h - 80; y <= h; y += 20) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+      }
+
+      // Dynamic Shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.6)';
+      ctx.beginPath();
+      ctx.ellipse(w/2, h - 35, 140, 16, 0, 0, Math.PI*2);
+      ctx.fill();
+      
+      ctx.save();
+      ctx.translate(w/2, h/2 + 10);
+      
+      // Metallic Gradient for the main body
+      const bodyGrad = ctx.createLinearGradient(-120, -30, 120, 20);
+      bodyGrad.addColorStop(0, rarity.color);
+      bodyGrad.addColorStop(0.5, '#ffffff'); // Reflection highlight
+      bodyGrad.addColorStop(0.6, rarity.color);
+      bodyGrad.addColorStop(1, '#000000'); // Shadow side
+      
+      // Sleek Sports Car Body Path
+      ctx.beginPath();
+      ctx.moveTo(-115, 15); // Front bumper bottom
+      ctx.quadraticCurveTo(-120, 0, -110, -5); // Bumper nose
+      ctx.quadraticCurveTo(-90, -15, -70, -15); // Hood
+      ctx.quadraticCurveTo(-45, -38, -15, -42); // Windshield
+      ctx.lineTo(40, -42); // Roof line
+      ctx.quadraticCurveTo(75, -42, 90, -15); // Rear window
+      ctx.quadraticCurveTo(110, -15, 115, -5); // Trunk / spoiler base
+      ctx.quadraticCurveTo(118, 5, 115, 15); // Rear bumper
+      ctx.lineTo(85, 15); // Bottom line
+      ctx.quadraticCurveTo(70, -2, 55, 15); // Rear wheel arch
+      ctx.lineTo(-45, 15); // Side skirt
+      ctx.quadraticCurveTo(-60, -2, -75, 15); // Front wheel arch
+      ctx.closePath();
+      
+      ctx.fillStyle = bodyGrad;
+      ctx.fill();
+      
+      ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      
+      // Sports spoiler
+      ctx.fillStyle = '#222';
+      ctx.beginPath();
+      ctx.moveTo(105, -15);
+      ctx.lineTo(118, -25);
+      ctx.lineTo(122, -23);
+      ctx.lineTo(108, -10);
+      ctx.closePath();
+      ctx.fill();
+
+      // Window Cabin (Dark Glossy Glass)
+      const glassGrad = ctx.createLinearGradient(-40, -40, 70, -20);
+      glassGrad.addColorStop(0, '#111827');
+      glassGrad.addColorStop(1, '#1e293b');
+      ctx.fillStyle = glassGrad;
+      ctx.beginPath();
+      ctx.moveTo(-43, -15);
+      ctx.quadraticCurveTo(-38, -36, -12, -39);
+      ctx.lineTo(38, -39);
+      ctx.quadraticCurveTo(68, -39, 82, -15);
+      ctx.closePath();
+      ctx.fill();
+      
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-35, -20);
+      ctx.quadraticCurveTo(-15, -36, 10, -36);
+      ctx.stroke();
+      
+      // B-pillar
+      ctx.fillStyle = '#111';
+      ctx.fillRect(15, -39, 8, 24);
+      
+      // Headlights glow
+      ctx.save();
+      ctx.shadowBlur = 15;
+      ctx.shadowColor = '#fffde0';
+      ctx.fillStyle = '#fffde0';
+      ctx.beginPath();
+      ctx.moveTo(-117, -3);
+      ctx.quadraticCurveTo(-110, -5, -105, -7);
+      ctx.quadraticCurveTo(-112, 1, -117, -1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+      
+      // Taillights glow
+      ctx.save();
+      ctx.shadowBlur = 10;
+      ctx.shadowColor = '#ef4444';
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.moveTo(114, -5);
+      ctx.quadraticCurveTo(116, -10, 110, -12);
+      ctx.quadraticCurveTo(112, -2, 114, -5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+      
+      // Door panel lines
+      ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(-20, -15);
+      ctx.lineTo(-20, 15);
+      ctx.moveTo(25, -15);
+      ctx.lineTo(25, 15);
+      ctx.moveTo(-45, 2);
+      ctx.lineTo(55, 2);
+      ctx.stroke();
+      
+      // Wheels
+      const drawWheel = (wheelX, wheelY) => {
+        ctx.save();
+        ctx.translate(wheelX, wheelY);
+        
+        ctx.fillStyle = '#18181b';
+        ctx.beginPath();
+        ctx.arc(0, 0, 24, 0, Math.PI*2);
+        ctx.fill();
+        
+        ctx.fillStyle = '#4b5563';
+        ctx.beginPath();
+        ctx.arc(0, 0, 16, 0, Math.PI*2);
+        ctx.fill();
+        
+        ctx.strokeStyle = '#e5e7eb';
+        ctx.lineWidth = 2.5;
+        for (let a = 0; a < Math.PI * 2; a += Math.PI / 4) {
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(Math.cos(a) * 14, Math.sin(a) * 14);
+          ctx.stroke();
+        }
+        
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.arc(0, 0, 10, -0.5, 1.5);
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#ef4444';
+        ctx.stroke();
+        
+        ctx.fillStyle = '#9ca3af';
+        ctx.beginPath();
+        ctx.arc(0, 0, 5, 0, Math.PI*2);
+        ctx.fill();
+        
+        ctx.restore();
+      };
+      
+      drawWheel(-65, 15);
+      drawWheel(65, 15);
+      
+      if (car.body < 85) {
+        ctx.strokeStyle = 'rgba(239, 68, 68, 0.8)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-40, -5); ctx.lineTo(-25, 0); ctx.moveTo(-35, 5); ctx.lineTo(-20, 10);
+        ctx.moveTo(30, -5); ctx.lineTo(45, -8);
+        ctx.stroke();
+        
+        ctx.fillStyle = 'rgba(0,0,0,0.2)';
+        ctx.beginPath();
+        ctx.arc(-15, 5, 8, 0, Math.PI*2);
+        ctx.fill();
+      }
+      
+      ctx.restore();
+      
+      ctx.fillStyle = '#fff';
+      ctx.font = '900 16px Segoe UI, Arial';
+      ctx.textAlign = 'center';
+      ctx.shadowBlur = 10;
+      ctx.shadowColor = rarity.color;
+      ctx.fillText(car.name.toUpperCase(), w/2, 35);
+      ctx.shadowBlur = 0;
+    });
+  }
+
+  // Mini-game logic
+  function startMiniGame(damage) {
+    repairState.currentDamage = damage;
+    repairState.miniGameProgress = 0;
+    
+    document.getElementById('damageList').style.display = 'none';
+    document.getElementById('miniGameArea').style.display = 'block';
+    
+    const instructions = {
+      hammer: '🔨 Нажимай на вмятины чтобы выровнять кузов!',
+      rust: '🧽 Стирай ржавчину движениями по экрану!',
+      weld: '⚡ Свари трещины — нажимай на точки сварки!'
+    };
+    
+    document.getElementById('gameInstructions').textContent = instructions[damage.type];
+    document.getElementById('gameProgressLabel').textContent = damage.label;
+    
+    initMiniGame(damage.type);
+  }
+
+  function initMiniGame(type) {
+    const canvas = document.getElementById('miniGameCanvas');
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width, h = canvas.height;
+    
+    let targets = [];
+    let hits = 0;
+    const totalHits = 5;
+    
+    if (type === 'hammer') {
+      for (let i = 0; i < totalHits; i++) {
+        targets.push({
+          x: rnd(50, w-50),
+          y: rnd(50, h-50),
+          size: rnd(35, 50),
+          hit: false,
+          wobble: rnd(0, Math.PI*2)
+        });
+      }
+    } else if (type === 'rust') {
+      for (let i = 0; i < 4; i++) {
+        targets.push({
+          x: rnd(60, w-60),
+          y: rnd(60, h-60),
+          size: rnd(55, 75),
+          health: 10,
+          wobble: rnd(0, Math.PI*2)
+        });
+      }
+    } else if (type === 'weld') {
+      const crackY = h/2;
+      for (let i = 0; i < totalHits; i++) {
+        targets.push({
+          x: (w / (totalHits+1)) * (i+1),
+          y: crackY + rnd(-25, 25),
+          size: 25,
+          welded: false
+        });
+      }
+    }
+    
+    let isDrawing = false;
+    
+    function draw() {
+      if (!repairState.currentDamage) return;
+      ctx.clearRect(0, 0, w, h);
+      
+      ctx.fillStyle = '#15151c';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+      ctx.lineWidth = 1;
+      for(let x=0; x<w; x+=30) { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,h); ctx.stroke(); }
+      for(let y=0; y<h; y+=30) { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(w,y); ctx.stroke(); }
+      
+      if (type === 'hammer') {
+        targets.forEach(t => {
+          if (t.hit) return;
+          t.wobble += 0.05;
+          ctx.save();
+          ctx.translate(t.x, t.y);
+          ctx.rotate(Math.sin(t.wobble) * 0.1);
+          const dentGlow = ctx.createRadialGradient(0, 0, t.size * 0.2, 0, 0, t.size);
+          dentGlow.addColorStop(0, 'rgba(0,0,0,0.6)');
+          dentGlow.addColorStop(0.7, 'rgba(193,95,60,0.7)');
+          dentGlow.addColorStop(1, 'rgba(193,95,60,0)');
+          ctx.fillStyle = dentGlow;
+          ctx.beginPath(); ctx.arc(0, 0, t.size, 0, Math.PI*2); ctx.fill();
+          ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(-10, -10, 20, 20);
+          ctx.restore();
+        });
+      } else if (type === 'rust') {
+        targets.forEach(t => {
+          if (t.health <= 0) return;
+          const alpha = t.health / 10;
+          const rustGlow = ctx.createRadialGradient(t.x, t.y, t.size * 0.1, t.x, t.y, t.size);
+          rustGlow.addColorStop(0, `rgba(193,95,60,${alpha * 0.95})`);
+          rustGlow.addColorStop(0.7, `rgba(143,68,41,${alpha * 0.65})`);
+          rustGlow.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = rustGlow;
+          ctx.beginPath();
+          ctx.arc(t.x, t.y, t.size, 0, Math.PI*2);
+          ctx.fill();
+          
+          for (let i = 0; i < 5; i++) {
+            ctx.fillStyle = `rgba(90,40,20,${alpha * 0.8})`;
+            const rx = t.x + Math.sin(i + t.wobble) * (t.size * 0.4);
+            const ry = t.y + Math.cos(i + t.wobble) * (t.size * 0.4);
+            ctx.beginPath();
+            ctx.arc(rx, ry, 6, 0, Math.PI*2);
+            ctx.fill();
+          }
+        });
+      } else if (type === 'weld') {
+        ctx.strokeStyle = 'rgba(193,95,60,0.6)';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(20, h/2);
+        targets.forEach(t => ctx.lineTo(t.x, t.y));
+        ctx.lineTo(w-20, h/2);
+        ctx.stroke();
+        
+        targets.forEach(t => {
+          if (t.welded) {
+            const weldGlow = ctx.createRadialGradient(t.x, t.y, 2, t.x, t.y, t.size);
+            weldGlow.addColorStop(0, '#fff');
+            weldGlow.addColorStop(0.2, '#f0c040');
+            weldGlow.addColorStop(0.6, 'rgba(240,192,64,0.3)');
+            weldGlow.addColorStop(1, 'rgba(240,192,64,0)');
+            ctx.fillStyle = weldGlow;
+            ctx.beginPath(); ctx.arc(t.x, t.y, t.size, 0, Math.PI*2); ctx.fill();
+            ctx.fillStyle = '#fff';
+            for (let i = 0; i < 3; i++) {
+              const sx = t.x + rnd(-15, 15);
+              const sy = t.y + rnd(-15, 15);
+              ctx.fillRect(sx, sy, 3, 3);
+            }
+          } else {
+            ctx.strokeStyle = '#c15f3c';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(t.x, t.y, t.size * 0.7, 0, Math.PI*2);
+            ctx.stroke();
+            ctx.fillStyle = 'rgba(193,95,60,0.2)';
+            ctx.beginPath();
+            ctx.arc(t.x, t.y, t.size * 0.4, 0, Math.PI*2);
+            ctx.fill();
+          }
+        });
+      }
+      
+      requestAnimationFrame(draw);
+    }
+    
+    function processAction(clientX, clientY, isDrag = false) {
+      const rect = canvas.getBoundingClientRect();
+      const x = clientX - rect.left;
+      const y = clientY - rect.top;
+      const scaleX = w / rect.width;
+      const scaleY = h / rect.height;
+      const clickX = x * scaleX;
+      const clickY = y * scaleY;
+      
+      let hitTarget = false;
+      let closestTarget = null;
+      let minDist = Infinity;
+      
+      targets.forEach(t => {
+        const dist = Math.hypot(clickX - t.x, clickY - t.y);
+        if (dist < t.size) {
+          if (type === 'hammer' && !isDrag && !t.hit) {
+            if (dist < minDist) { minDist = dist; closestTarget = t; }
+          } else if (type === 'rust' && t.health > 0) {
+            if (dist < minDist) { minDist = dist; closestTarget = t; }
+          } else if (type === 'weld' && !isDrag && !t.welded) {
+            if (dist < minDist) { minDist = dist; closestTarget = t; }
+          }
+        }
+      });
+      
+      if (closestTarget) {
+        hitTarget = true;
+        if (type === 'hammer') {
+          closestTarget.hit = true;
+          hits++;
+        } else if (type === 'rust') {
+          closestTarget.health -= isDrag ? 0.4 : 2;
+          if (closestTarget.health <= 0) {
+            closestTarget.health = 0;
+            hits++;
+          }
+        } else if (type === 'weld') {
+          closestTarget.welded = true;
+          hits++;
+        }
+      }
+      
+      if (hitTarget) {
+        const progress = (hits / (type === 'rust' ? targets.length : totalHits)) * 100;
+        repairState.miniGameProgress = progress;
+        document.getElementById('gameProgressFill').style.width = progress + '%';
+        document.getElementById('gameProgressPercent').textContent = Math.round(progress) + '%';
+        
+        if (progress >= 99.9) {
+          completeMiniGame();
+        }
+      }
+    }
+    
+    canvas.onmousedown = (e) => {
+      isDrawing = true;
+      processAction(e.clientX, e.clientY, false);
+    };
+    canvas.onmousemove = (e) => {
+      if (isDrawing && type === 'rust') {
+        processAction(e.clientX, e.clientY, true);
+      }
+    };
+    canvas.onmouseup = () => isDrawing = false;
+    canvas.onmouseleave = () => isDrawing = false;
+    
+    canvas.ontouchstart = (e) => {
+      e.preventDefault();
+      isDrawing = true;
+      processAction(e.touches[0].clientX, e.touches[0].clientY, false);
+    };
+    canvas.ontouchmove = (e) => {
+      e.preventDefault();
+      if (isDrawing && type === 'rust') {
+        processAction(e.touches[0].clientX, e.touches[0].clientY, true);
+      }
+    };
+    canvas.ontouchend = () => isDrawing = false;
+    
+    draw();
+  }
+
+  function completeMiniGame() {
+    const damage = repairState.currentDamage;
+    if (!damage) return;
+    
+    damage.fixed = true;
+    damage.progress = 100;
+    
+    toast('✅ ' + damage.label + ' починено!');
+    
+    // Update car condition
+    const progress = repairState.damages.filter(d => d.fixed).length / repairState.damages.length;
+    currentRepairCar.body = Math.round(progress * 100);
+    
+    document.getElementById('miniGameArea').style.display = 'none';
+    renderRepairUI();
+    draw3DCar(currentRepairCar);
+    
+    autoSave();
+  }
+
+  // Fluid filling
+  function fillFluid(type) {
+    const car = currentRepairCar;
+    if (!car) return;
+    
+    if (repairState.fluids[type] >= 100) return;
+    
+    const { fluidCost } = garageCalc(car);
+    const costPerFluid = Math.round(fluidCost / 4);
+    
+    if (state.money < costPerFluid) {
+      toast('❌ Недостаточно денег: ' + fmt(costPerFluid));
+      return;
+    }
+    
+    state.money -= costPerFluid;
+    car.spent += costPerFluid;
+    
+    const btn = document.getElementById('fill' + type.charAt(0).toUpperCase() + type.slice(1));
+    if (btn) btn.disabled = true;
+    
+    // Animate filling
+    let current = repairState.fluids[type];
+    const target = 100;
+    const interval = setInterval(() => {
+      current += 5;
+      if (current >= target) {
+        current = target;
+        clearInterval(interval);
+      }
+      repairState.fluids[type] = current;
+      updateFluidUI();
+      
+      // Update average fluids and car state
+      const avg = Object.values(repairState.fluids).reduce((a,b)=>a+b,0) / 4;
+      car.fluids = Math.round(avg);
+      autoSave();
+    }, 50);
+    
+    toast('💧 ' + type.toUpperCase() + ' залита!');
+    updateHud();
+  }
+
+  // Event listeners for repair modal
+  document.querySelectorAll('.repair-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      const type = tab.dataset.repairTab;
+      document.querySelectorAll('.repair-tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.repair-stage').forEach(s => s.classList.remove('active'));
+      tab.classList.add('active');
+      document.getElementById(type + 'RepairStage').classList.add('active');
+    });
+  });
+
+  document.getElementById('damageList').addEventListener('click', e => {
+    const spot = e.target.closest('[data-damage]');
+    if (!spot) return;
+    const damageId = spot.dataset.damage;
+    const damage = repairState.damages.find(d => d.id === damageId);
+    if (damage && !damage.fixed) {
+      startMiniGame(damage);
+    }
+  });
+
+  ['fuel', 'oil', 'washer', 'brake'].forEach(type => {
+    document.getElementById('fill' + type.charAt(0).toUpperCase() + type.slice(1))
+      .addEventListener('click', () => fillFluid(type));
+  });
+
+  // ---------- NEGOTIATION SYSTEM ----------
+  // Шанс успеха: линейно от 0% (скидка 40%+) до 80% (скидка 0%)
+  // offeredPrice — то что предлагает игрок
+  function calcNegChance(offeredPrice, originalPrice) {
+    if (offeredPrice >= originalPrice) return 1.0;          // 100% согласия (но смысла нет)
+    const discount = 1 - offeredPrice / originalPrice;     // 0..1
+    if (discount >= 0.4) return 0;                         // > 40% скидки — нет
+    // discount 0 → chance 0.80, discount 0.4 → chance 0
+    return Math.max(0, 0.80 - discount * 2.0);
+  }
+
+  function negotiate(offeredPrice, originalPrice) {
+    if (offeredPrice >= originalPrice) {
+      return { success: false, message: '🤷 Зачем торговаться? Цена и так устраивает.' };
+    }
+    const minPrice = Math.round(originalPrice * 0.6);
+    if (offeredPrice < minPrice) {
+      return { success: false, message: '😡 Продавец оскорблён такой ценой!' };
+    }
+    const chance = calcNegChance(offeredPrice, originalPrice);
+    if (Math.random() < chance) {
+      return { success: true, price: offeredPrice, message: '✅ Договорились на ' + fmt(offeredPrice) + '!' };
+    } else {
+      return { success: false, message: '❌ Продавец отказался. Цена остаётся ' + fmt(originalPrice) };
+    }
+  }
+
+  // ---------- NEGOTIATE MODAL ----------
+  let negTargetUid = null;
+
+  function openNegotiateModal(uid) {
+    const c = state.market.find(x => x.uid === uid);
+    if (!c) return;
+    negTargetUid = uid;
+    const minPrice = Math.round(c.originalPrice * 0.6);
+    document.getElementById('negCarName').textContent = c.name;
+    document.getElementById('negAskPrice').textContent = fmt(c.originalPrice);
+    document.getElementById('negMinPrice').textContent = fmt(minPrice);
+    const inp = document.getElementById('negInput');
+    inp.value = '';
+    inp.min = minPrice;
+    inp.max = c.originalPrice;
+    document.getElementById('negChanceFill').style.width = '0%';
+    document.getElementById('negChanceFill').style.background = '#555';
+    document.getElementById('negChanceLabel').textContent = 'Введите сумму';
+    document.getElementById('negChanceLabel').style.color = 'var(--paper-dim)';
+    document.getElementById('negotiateOverlay').classList.add('open');
+    setTimeout(() => inp.focus(), 100);
+  }
+
+  document.getElementById('negInput').addEventListener('input', () => {
+    const c = state.market.find(x => x.uid === negTargetUid);
+    if (!c) return;
+    const val = parseInt(document.getElementById('negInput').value) || 0;
+    const minPrice = Math.round(c.originalPrice * 0.6);
+    const fill = document.getElementById('negChanceFill');
+    const label = document.getElementById('negChanceLabel');
+    if (val <= 0) {
+      fill.style.width = '0%'; fill.style.background = '#555';
+      label.textContent = 'Введите сумму'; label.style.color = 'var(--paper-dim)';
+      return;
+    }
+    if (val < minPrice) {
+      fill.style.width = '4%'; fill.style.background = 'var(--bad)';
+      label.textContent = '😡 Слишком мало — продавец откажет'; label.style.color = 'var(--bad)';
+      return;
+    }
+    if (val >= c.originalPrice) {
+      fill.style.width = '100%'; fill.style.background = 'var(--good)';
+      label.textContent = '✅ Полная цена — примет сразу'; label.style.color = 'var(--good)';
+      return;
+    }
+    const chance = calcNegChance(val, c.originalPrice);
+    const pct = Math.round(chance * 100);
+    fill.style.width = pct + '%';
+    if (pct >= 60) { fill.style.background = 'var(--good)'; label.style.color = 'var(--good)'; }
+    else if (pct >= 30) { fill.style.background = 'var(--gold)'; label.style.color = 'var(--gold)'; }
+    else { fill.style.background = 'var(--bad)'; label.style.color = 'var(--bad)'; }
+    label.textContent = 'Шанс успеха: ' + pct + '%';
+  });
+
+  document.getElementById('negConfirm').addEventListener('click', () => {
+    const idx = state.market.findIndex(x => x.uid === negTargetUid);
+    if (idx < 0) return;
+    const c = state.market[idx];
+    const raw = parseInt(document.getElementById('negInput').value) || 0;
+    const offer = Math.round(raw / 500) * 500;
+    if (offer <= 0) { toast('❌ Введите сумму'); return; }
+    if (offer > state.money) { toast('❌ Недостаточно денег'); return; }
+
+    document.getElementById('negotiateOverlay').classList.remove('open');
+
+    const result = negotiate(offer, c.originalPrice);
+
+    if (result.success) {
+      // Успех — сразу покупаем
+      state.money -= offer;
+      state.owned.push({
+        uid: 'o' + (state.nextUid++),
+        name: c.name,
+        base: c.base,
+        rarity: c.rarity,
+        body: c.body,
+        fluids: c.fluids,
+        spent: offer
+      });
+      state.market.splice(idx, 1);
+      toast('🎉 Договорились! ' + c.name + ' куплен за ' + fmt(offer));
+      renderMarket(); renderGarage(); updateHud();
+    } else {
+      // Провал — машина уходит с рынка (продавец обиделся)
+      state.market.splice(idx, 1);
+      toast(result.message + ' — продавец ушёл 😤');
+      renderMarket();
+    }
+    autoSave();
+  });
+
+  document.getElementById('negCancel').addEventListener('click', () => {
+    document.getElementById('negotiateOverlay').classList.remove('open');
+  });
+
+  document.getElementById('negInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter') document.getElementById('negConfirm').click();
+    if (e.key === 'Escape') document.getElementById('negCancel').click();
+  });
+
+  // ---------- STAND SYSTEM ----------
+  // Стенды: 4 уровня, каждый даёт бонус к доходу в секунду от машины
+  // Базовый доход машины на стенде = base * rarityMult * 0.000015 ₴/с
+  // (Ferrari ~75 ₴/с на тир-1, ~165 ₴/с на тир-4)
+
+  const STAND_DEFS = [
+    { id:'s1', tier:1, name:'Простой стенд',   icon:'🪑', price:  50000, bonus:1.00, color:'#8a8a8a',
+      desc:'Обычный уличный стенд. Базовый доход.' },
+    { id:'s2', tier:2, name:'Стенд с подсветкой', icon:'💡', price: 200000, bonus:1.60, color:'#1565c0',
+      desc:'+60% к доходу — подсветка привлекает покупателей.' },
+    { id:'s3', tier:3, name:'Премиум-площадка', icon:'⭐', price: 600000, bonus:2.50, color:'#2e7d32',
+      desc:'+150% к доходу — охрана, реклама, чистка.' },
+    { id:'s4', tier:4, name:'VIP-шоурум',      icon:'👑', price:2000000, bonus:5.00, color:'#fdd835',
+      desc:'+400% к доходу — персонал, витрина, VIP-клиенты.' },
+  ];
+
+  // ---------- BTC STAND DEFS ----------
+  const BTC_STAND_DEFS = [
+    { id:'b1', tier:5, name:'Крипто-стенд',      icon:'🪙', price:0.5,  bonus:2.00, color:'#f7931a', btc:true,
+      desc:'Стенд в крипто-стиле. Машина приносит ₿!' },
+    { id:'b2', tier:6, name:'Блокчейн-площадка',  icon:'⛓️', price:1.5,  bonus:4.00, color:'#ff6b35', btc:true,
+      desc:'Децентрализованная площадка. ×4 к доходу в ₿!' },
+    { id:'b3', tier:7, name:'NFT-шоурум',         icon:'🖼️', price:4.0,  bonus:8.00, color:'#e6850f', btc:true,
+      desc:'Уникальный NFT-шоурум. ×8 к доходу в ₿!' },
+    { id:'b4', tier:8, name:'Метавселенная',       icon:'🌐', price:10.0, bonus:15.00, color:'#ffd700', btc:true,
+      desc:'Стенд в метавселенной! ×15 к доходу в ₿!' },
+  ];
+
+  // Максимум 9 слотов для стендов
+  const MAX_STAND_SLOTS = 9;
+
+  function getStandDef(id){ return STAND_DEFS.find(s=>s.id===id) || BTC_STAND_DEFS.find(s=>s.id===id); }
+
+  // Базовый доход машины: ~0.0015% рыночной цены в секунду
+  function carBaseIncome(car){
+    const r = getRarity(car.rarity);
+    const baseIncome = (car.base * r.multiplier) * 0.000015;
+    
+    // Бонус за состояние машины
+    const bodyMult = (car.body || 0) / 100;  // 0..1
+    const fluidMult = (car.fluids || 0) / 100;  // 0..1
+    const avgCondition = (bodyMult + fluidMult) / 2;  // 0..1
+    
+    // Если машина в плохом состоянии - доход снижается до 40%
+    // Если в идеале - доход повышается до 150%
+    const conditionMultiplier = 0.4 + (avgCondition * 1.1);
+    
+    return baseIncome * conditionMultiplier;
+  }
+
+  // Доход с учётом стенда
+  function standIncomeSec(stand){
+    if(!stand.carUid) return { money: 0, btc: 0 };
+    const car = state.owned.find(c=>c.uid===stand.carUid);
+    if(!car) return { money: 0, btc: 0 };
+    const def = getStandDef(stand.defId);
+    const inc = carBaseIncome(car) * def.bonus * (stand.upgradeMult || 1);
+    if(car.isBtc && def.btc){
+      return { money: 0, btc: inc / BTC_RATE };
+    } else {
+      return { money: inc, btc: 0 };
+    }
+  }
+
+  function totalIncomeSec(){
+    if(!state.stands) return 0;
+    return state.stands.reduce((s,st)=>s+standIncomeSec(st).money, 0);
+  }
+
+  function totalBtcIncomeSec(){
+    if(!state.stands) return 0;
+    return state.stands.reduce((s,st)=>s+standIncomeSec(st).btc, 0);
+  }
+
+  function renderStandShop(){
+    const list = document.getElementById('standShopList');
+    list.innerHTML = STAND_DEFS.map(def=>{
+      const owned = state.stands ? state.stands.filter(s=>s.defId===def.id).length : 0;
+      const canBuy = state.money >= def.price && (state.stands||[]).length < MAX_STAND_SLOTS;
+      const sellPrice = Math.round(def.price * 0.7);
+      const canSell = owned > 0;
+      return `<div class="stand-card tier${def.tier}">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+          <div>
+            <div class="stand-name">${def.icon} ${def.name}</div>
+            <div class="stand-desc">${def.desc}</div>
+            <div class="stand-bonus">× ${def.bonus.toFixed(2)} к доходу/сек</div>
+          </div>
+          <div style="text-align:right;flex-shrink:0;">
+            <div style="color:var(--gold);font-weight:800;font-size:15px;">${fmt(def.price)}</div>
+            <div style="font-size:11px;color:var(--paper-dim);margin-top:2px;">У вас: ${owned}</div>
+          </div>
+        </div>
+        <div style="display:flex; gap:10px; margin-top:10px;">
+          <button class="btn stand-buy" data-stand-buy="${def.id}" ${canBuy?'':'disabled'} style="flex:1;">🛒 Купить</button>
+          <button class="btn body" data-stand-sell="${def.id}" ${canSell?'':'disabled'} style="flex:1; background:var(--rust);">💸 Продать (${fmt(sellPrice)})</button>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  function renderStandGrid(){
+    const grid = document.getElementById('standSlotsGrid');
+    const slots = [];
+    // Заполняем существующие стенды
+    for(let i=0;i<MAX_STAND_SLOTS;i++){
+      const st = state.stands && state.stands.find(s=>s.slotIdx===i);
+      if(st){
+        const def = getStandDef(st.defId);
+        const car = state.owned.find(c=>c.uid===st.carUid);
+        const inc = standIncomeSec(st);
+        let incText = '';
+        if (inc.btc > 0) {
+          incText = `+${inc.btc.toFixed(5)} ₿/с`;
+        } else {
+          incText = `+${Math.round(inc.money)} ₴/с`;
+        }
+        const um = st.upgradeMult || 1;
+        slots.push(`<div class="stand-slot has-stand ${car?'has-car':''}" style="--slot-color:${def.color}" data-slot="${i}">
+          <div class="slot-icon">${def.icon}</div>
+          <div class="slot-name">${def.name}${um>1?` <span style="color:var(--gold)">⚡×${um}</span>`:''}</div>
+          ${car ? `<div style="font-size:9px;color:var(--paper-dim);margin-top:2px;">${car.name}</div>
+            <div class="slot-income">${incText}</div>
+            <div class="slot-action">Нажми — убрать машину</div>` :
+            `<div class="slot-action">Нажми — поставить машину</div>`}
+        </div>`);
+      } else {
+        slots.push(`<div class="stand-slot" data-slot="${i}">
+          <div class="slot-icon" style="opacity:0.3">📦</div>
+          <div style="font-size:10px;color:var(--paper-dim);">Пусто<br><span style="font-size:9px">Купи стенд</span></div>
+        </div>`);
+      }
+    }
+    grid.innerHTML = slots.join('');
+  }
+
+  let carPickerSlot = -1;
+
+  function renderCarPicker(slotIdx){
+    carPickerSlot = slotIdx;
+    const stand = state.stands && state.stands.find(s=>s.slotIdx===slotIdx);
+    const sub = document.getElementById('carPickerSub');
+    const list = document.getElementById('carPickerList');
+    // Машины не занятые другими стендами
+    const usedUids = new Set((state.stands||[]).filter(s=>s.carUid&&s.slotIdx!==slotIdx).map(s=>s.carUid));
+    const avail = state.owned.filter(c=>!usedUids.has(c.uid));
+    if(stand) sub.textContent = `Стенд: ${getStandDef(stand.defId).name}`;
+    if(avail.length===0){
+      list.innerHTML='<div class="empty">🚗 Нет свободных машин в гараже</div>'; return;
+    }
+    list.innerHTML = avail.map(car=>{
+      const r = getRarity(car.rarity);
+      const def = getStandDef(stand.defId);
+      const isBtcStandAndCar = car.isBtc && def.btc;
+      const baseInc = carBaseIncome(car)*def.bonus*(stand.upgradeMult||1);
+      const incText = isBtcStandAndCar ? `+${(baseInc/BTC_RATE).toFixed(5)} ₿/с` : `+${Math.round(baseInc)} ₴/с`;
+      return `<div class="car-pick-card" data-pick-car="${car.uid}">
+        ${tokenHTML(car.name,car.body,car.fluids,car.rarity,car.img)}
+        <div style="flex:1;min-width:0;">
+          <div style="font-weight:700;font-size:14px;">${car.name}
+            <span class="rarity-badge" style="background:${r.color}">${r.emoji} ${r.label}</span>
+          </div>
+          <div style="font-size:12px;color:var(--paper-dim);">Кузов ${car.body}% · Жидкости ${car.fluids}%</div>
+          <div style="font-size:13px;color:var(--good);font-weight:700;">${incText} на этом стенде</div>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  function updateIncomeHud(){
+    const incMoney = totalIncomeSec();
+    const incBtc = totalBtcIncomeSec();
+    let text = '';
+    if (incMoney > 0) text += `+${Math.round(incMoney)} ₴/с`;
+    if (incBtc > 0) {
+      if (text) text += ' · ';
+      text += `+${incBtc.toFixed(5)} ₿/с`;
+    }
+    if (!text) text = '+0 ₴/с';
+
+    const offlineMoney = Math.round(incMoney * 0.25);
+    const offlineBtc = incBtc * 0.25;
+    let offlineText = '';
+    if (offlineMoney > 0) offlineText += `+${offlineMoney} ₴/с`;
+    if (offlineBtc > 0) {
+      if (offlineText) offlineText += ' · ';
+      offlineText += `+${offlineBtc.toFixed(5)} ₿/с`;
+    }
+    if (!offlineText) offlineText = '+0 ₴/с';
+
+    document.getElementById('incomeHud').innerHTML = `${text}<br><span style="font-size:10px;color:var(--paper-dim);font-weight:normal;">офлайн: ${offlineText} (25%)</span>`;
+  }
+
+  // Тик дохода — каждые 1000мс
+  let lastIncomeTick = Date.now();
+  function incomeTick(){
+    const now = Date.now();
+    const dt = (now - lastIncomeTick) / 1000;
+    lastIncomeTick = now;
+    const incMoney = totalIncomeSec() * dt;
+    const incBtc = totalBtcIncomeSec() * dt;
+    let updated = false;
+    if(incMoney > 0){
+      state.money += incMoney;
+      updated = true;
+    }
+    if(incBtc > 0){
+      state.bitcoin = (state.bitcoin || 0) + incBtc;
+      updated = true;
+    }
+    if(updated){
+      updateHud();
+      updateIncomeHud();
+    }
+  }
+
+  function sellStand(defId) {
+    if (!state.stands) return;
+    let idx = state.stands.findIndex(s => s.defId === defId && !s.carUid);
+    if (idx === -1) {
+      idx = state.stands.findIndex(s => s.defId === defId);
+    }
+    if (idx === -1) {
+      toast('❌ У вас нет таких стендов');
+      return;
+    }
+    const stand = state.stands[idx];
+    const def = getStandDef(defId);
+    const refund = Math.round(def.price * 0.7);
+    
+    state.money += refund;
+    state.stands.splice(idx, 1);
+    
+    toast(`💰 Стенд продан за ${fmt(refund)}`);
+    renderStandShop();
+    updateHud();
+    updateIncomeHud();
+    autoSave();
+  }
+
+  // Listeners for stand shop
+  document.getElementById('standShopList').addEventListener('click', e=>{
+    const defId = e.target.dataset.standBuy;
+    const sellId = e.target.dataset.standSell;
+    if(defId) {
+      const def = getStandDef(defId);
+      if(!def || state.money < def.price) return;
+      if(!state.stands) state.stands = [];
+      if(state.stands.length >= MAX_STAND_SLOTS){ toast('❌ Все слоты заняты!'); return; }
+      const used = new Set(state.stands.map(s=>s.slotIdx));
+      let slot = -1;
+      for(let i=0;i<MAX_STAND_SLOTS;i++){ if(!used.has(i)){ slot=i; break; } }
+      if(slot<0){ toast('❌ Нет свободных мест'); return; }
+      state.money -= def.price;
+      state.stands.push({ defId: def.id, slotIdx: slot, carUid: null });
+      toast('✅ ' + def.name + ' установлен!');
+      renderStandShop(); updateHud(); updateIncomeHud(); autoSave();
+    }
+    if(sellId) {
+      sellStand(sellId);
+    }
+  });
+
+  document.getElementById('standSlotsGrid').addEventListener('click', e=>{
+    const slotEl = e.target.closest('[data-slot]');
+    if(!slotEl) return;
+    const slotIdx = parseInt(slotEl.dataset.slot);
+    const stand = state.stands && state.stands.find(s=>s.slotIdx===slotIdx);
+    if(!stand) return; // пустой слот — нет стенда
+    if(stand.carUid){
+      // убираем машину
+      stand.carUid = null;
+      toast('🚗 Машина убрана со стенда');
+      renderStandGrid(); updateIncomeHud(); autoSave();
+    } else {
+      // открываем выбор машины
+      renderCarPicker(slotIdx);
+      document.getElementById('carPickerOverlay').classList.add('open');
+    }
+  });
+
+  document.getElementById('carPickerList').addEventListener('click', e=>{
+    const carUid = e.target.closest('[data-pick-car]')?.dataset.pickCar;
+    if(!carUid) return;
+    const stand = state.stands && state.stands.find(s=>s.slotIdx===carPickerSlot);
+    if(!stand) return;
+    stand.carUid = carUid;
+    closeOverlay(document.getElementById('carPickerOverlay'));
+    renderStandGrid(); updateIncomeHud(); autoSave();
+    toast('✅ Машина выставлена на стенд!');
+  });
+
+  function openStandShop(){
+    renderStandShop();
+    document.getElementById('standShopOverlay').classList.add('open');
+  }
+
+  // ---------- STAND UPGRADE ROULETTE ----------
+  const UPGRADE_TIERS = [
+    { x:2,  chance:50 },
+    { x:3,  chance:34 },
+    { x:4,  chance:23 },
+    { x:5,  chance:15 },
+    { x:7,  chance:9  },
+    { x:10, chance:4  },
+  ];
+
+  let upgradeSlotIdx = -1;   // выбранный слот стенда
+  let upgradeTierX = 2;      // выбранный множитель
+  let upgradeSpinning = false;
+  let upgradeWheelRotation = 0; // накопленный угол поворота колеса
+
+  function openUpgradeStand(){
+    upgradeSlotIdx = -1;
+    document.getElementById('upgradePickPhase').style.display = '';
+    document.getElementById('upgradeSpinPhase').style.display = 'none';
+    renderUpgradeStandList();
+    document.getElementById('upgradeStandOverlay').classList.add('open');
+  }
+
+  function renderUpgradeStandList(){
+    const list = document.getElementById('upgradeStandList');
+    const owned = state.stands || [];
+    if(owned.length === 0){
+      list.innerHTML = '<div class="empty">🪑 У вас пока нет стендов. Купите стенд в магазине.</div>';
+      return;
+    }
+    list.innerHTML = owned.map(st=>{
+      const def = getStandDef(st.defId);
+      const um = st.upgradeMult || 1;
+      return `<div class="upgrade-stand-card" style="--slot-color:${def.color}" data-upgrade-pick="${st.slotIdx}">
+        <div class="usc-icon">${def.icon}</div>
+        <div class="usc-info">
+          <div class="usc-name">${def.name}</div>
+          <div class="usc-sub">Слот №${st.slotIdx+1} · база × ${def.bonus.toFixed(2)}</div>
+          <div class="usc-mult">${um>1 ? `⚡ Текущий апгрейд: ×${um}` : 'Ещё не апгрейжен'}</div>
+        </div>
+        <button class="btn stand-buy">Выбрать</button>
+      </div>`;
+    }).join('');
+  }
+
+  function renderUpgradeTarget(){
+    const stand = (state.stands||[]).find(s=>s.slotIdx===upgradeSlotIdx);
+    if(!stand) return;
+    const def = getStandDef(stand.defId);
+    const um = stand.upgradeMult || 1;
+    document.getElementById('upgradeTargetCard').style.setProperty('--slot-color', def.color);
+    document.getElementById('upgradeTargetCard').innerHTML = `
+      <div class="usc-icon">${def.icon}</div>
+      <div class="usc-info">
+        <div class="usc-name">${def.name}</div>
+        <div class="usc-sub">Слот №${stand.slotIdx+1} · база × ${def.bonus.toFixed(2)}</div>
+        <div class="usc-mult">${um>1 ? `⚡ Текущий апгрейд: ×${um}` : 'Ещё не апгрейжен'}</div>
+      </div>`;
+  }
+
+  function renderUpgradeTiers(){
+    const wrap = document.getElementById('upgradeTiers');
+    wrap.innerHTML = UPGRADE_TIERS.map(t=>`
+      <div class="upgrade-tier-btn ${t.x===upgradeTierX?'active':''}" data-upgrade-tier="${t.x}">
+        <div class="ut-x">×${t.x}</div>
+        <div class="ut-chance">${t.chance}% шанс</div>
+      </div>`).join('');
+  }
+
+  function currentTierDef(){
+    return UPGRADE_TIERS.find(t=>t.x===upgradeTierX) || UPGRADE_TIERS[0];
+  }
+
+  function renderUpgradeWheel(){
+    const tier = currentTierDef();
+    const wheel = document.getElementById('upgradeWheel');
+    const deg = tier.chance / 100 * 360;
+    wheel.style.background = `conic-gradient(var(--good) 0deg ${deg}deg, var(--bad) ${deg}deg 360deg)`;
+    document.getElementById('upgradeChanceLabel').innerHTML = `Шанс успеха: <b>${tier.chance}%</b> · выигрыш × <b>${tier.x}</b>`;
+  }
+
+  function selectUpgradeStand(slotIdx){
+    upgradeSlotIdx = slotIdx;
+    upgradeTierX = 2;
+    document.getElementById('upgradeResultBanner').style.display = 'none';
+    document.getElementById('upgradePickPhase').style.display = 'none';
+    document.getElementById('upgradeSpinPhase').style.display = '';
+    renderUpgradeTarget();
+    renderUpgradeTiers();
+    renderUpgradeWheel();
+  }
+
+  document.getElementById('openUpgradeStand').addEventListener('click', openUpgradeStand);
+
+  document.getElementById('upgradeStandList').addEventListener('click', e=>{
+    const card = e.target.closest('[data-upgrade-pick]');
+    if(!card) return;
+    selectUpgradeStand(parseInt(card.dataset.upgradePick));
+  });
+
+  document.getElementById('upgradeBackBtn').addEventListener('click', ()=>{
+    upgradeSlotIdx = -1;
+    document.getElementById('upgradeSpinPhase').style.display = 'none';
+    document.getElementById('upgradePickPhase').style.display = '';
+    renderUpgradeStandList();
+  });
+
+  document.getElementById('upgradeTiers').addEventListener('click', e=>{
+    if(upgradeSpinning) return;
+    const btn = e.target.closest('[data-upgrade-tier]');
+    if(!btn) return;
+    upgradeTierX = parseFloat(btn.dataset.upgradeTier);
+    document.getElementById('upgradeResultBanner').style.display = 'none';
+    renderUpgradeTiers();
+    renderUpgradeWheel();
+  });
+
+  document.getElementById('upgradeSpinBtn').addEventListener('click', ()=>{
+    if(upgradeSpinning) return;
+    const stand = (state.stands||[]).find(s=>s.slotIdx===upgradeSlotIdx);
+    if(!stand){ toast('❌ Стенд не найден'); return; }
+    const tier = currentTierDef();
+    const win = Math.random() * 100 < tier.chance;
+    const greenDeg = tier.chance / 100 * 360;
+
+    // Целевой угол (в системе координат самого колеса), куда должна попасть стрелка
+    let targetAngle;
+    if(win){
+      const margin = Math.min(6, greenDeg * 0.15);
+      targetAngle = margin + Math.random() * Math.max(0.1, greenDeg - margin*2);
+    } else {
+      const margin = Math.min(6, (360-greenDeg) * 0.15);
+      targetAngle = greenDeg + margin + Math.random() * Math.max(0.1, (360-greenDeg) - margin*2);
+    }
+
+    const spins = 5; // количество полных оборотов для эффектности
+    const baseRot = upgradeWheelRotation - (upgradeWheelRotation % 360);
+    let newRotation = baseRot + spins*360 + ((360 - targetAngle) % 360);
+    while(newRotation <= upgradeWheelRotation) newRotation += 360;
+    upgradeWheelRotation = newRotation;
+
+    upgradeSpinning = true;
+    document.getElementById('upgradeSpinBtn').disabled = true;
+    document.getElementById('upgradeResultBanner').style.display = 'none';
+    const wheel = document.getElementById('upgradeWheel');
+    wheel.style.transform = `rotate(${upgradeWheelRotation}deg)`;
+
+    setTimeout(()=>{
+      upgradeSpinning = false;
+      document.getElementById('upgradeSpinBtn').disabled = false;
+      const banner = document.getElementById('upgradeResultBanner');
+      if(win){
+        stand.upgradeMult = (stand.upgradeMult || 1) * tier.x;
+        banner.className = 'upgrade-result-banner win';
+        banner.textContent = `🎉 Успех! Доход стенда увеличен × ${tier.x}`;
+        toast(`🎉 Апгрейд удался! × ${tier.x} к доходу стенда`);
+        renderUpgradeTarget();
+        renderStandGrid();
+      } else {
+        const idx = state.stands.findIndex(s=>s.slotIdx===upgradeSlotIdx);
+        if(idx !== -1) state.stands.splice(idx,1);
+        banner.className = 'upgrade-result-banner lose';
+        banner.textContent = `💥 Апгрейд провалился! Стенд потерян.`;
+        toast('💥 Стенд не выдержал апгрейда и был потерян');
+        document.getElementById('upgradeSpinPhase').style.display = 'none';
+        document.getElementById('upgradePickPhase').style.display = '';
+        renderUpgradeStandList();
+        renderStandGrid();
+      }
+      banner.style.display = '';
+      updateIncomeHud();
+      updateHud();
+      autoSave();
+    }, 4300);
+  });
+
+  // ---------- WEIGHTED RARITY PICKER ----------
+  // Веса редкостей: уменьшены шансы на редкие машины
+  const RARITY_WEIGHTS = {
+    common:    70,  // 70% (было 75%)
+    uncommon:  19,  // 19% (было 18%)
+    rare:       7,  //  7% (было 5%)
+    epic:       2.5,//  2.5% (было 1.5%)
+    legendary:  1.0,//  1.0% (было 0.4%)
+    mythic:     0.5 //  0.5% (было 0.1%)
+  };
+
+  function pickRarityByWeight() {
+    const total = Object.values(RARITY_WEIGHTS).reduce((a,b)=>a+b, 0);
+    let r = Math.random() * total;
+    for (const [id, w] of Object.entries(RARITY_WEIGHTS)) {
+      r -= w;
+      if (r <= 0) return id;
+    }
+    return 'common';
+  }
+
+  function pickCarByRarity(rarityId) {
+    const pool = CAR_POOL.filter(c => c.rarity === rarityId);
+    return pool[ri(0, pool.length - 1)];
+  }
+
+  // ---------- GENERATE LISTING ----------
+  // Рыночная цена = base * rarityMultiplier (это то, что машина стоит в идеале)
+  // На рынке продают битые машины по ~40-55% от рыночной
+  function genListing(){
+    const rarityId = pickRarityByWeight();
+    const pool = pickCarByRarity(rarityId);
+    const rarity = getRarity(pool.rarity);
+    const marketPrice = pool.base * rarity.multiplier; // честная цена идеальной машины
+    const body   = ri(8, 55);   // кузов сильно побит
+    const fluids = ri(5, 50);   // жидкости тоже плохие
+    const cond   = (body + fluids) / 200; // 0..0.525 при таких рандомах
+    // Цена продавца: 38-56% от рыночной в зависимости от состояния + шум ±8%
+    const priceFactor = (0.38 + 0.30 * cond) * rnd(0.92, 1.08);
+    const price = Math.round(marketPrice * priceFactor / 500) * 500;
+    return {
+      uid: 'm' + (state.nextUid++),
+      name: pool.name,
+      base: pool.base,
+      rarity: pool.rarity,
+      img: pool.img || '',
+      body,
+      fluids,
+      price,
+      originalPrice: price,
+      negotiated: false
+    };
+  }
+
+  function refreshMarket(){
+    state.market = [];
+    const n = ri(6,9);
+    for(let i=0;i<n;i++) state.market.push(genListing());
+    renderMarket();
+    autoSave();
+  }
+
+  // ---------- RENDER: TOKEN ----------
+  function tokenHTML(name, body, fluids, rarityId, imgUrl){
+    const rarity = getRarity(rarityId);
+    const bodyPct = Math.max(0,Math.min(100,body));
+    return `
+      <div class="car-token" style="--rarity-color:${rarity.color};--rarity-glow:${rarity.glow};">
+        <div class="car-core">
+          ${imgUrl ? `<img class="car-img" src="${imgUrl}" alt="${name}" crossorigin="anonymous" onerror="this.style.display='none'">` : ''}
+          <div class="car-overlay"></div>
+          <div class="car-fluid" style="height:${Math.max(0,Math.min(100,fluids))}%"></div>
+          <div class="car-name">${name}</div>
+          <div class="car-body-indicator" style="background:${bodyPct>=70?'#5fcb5a':bodyPct>=40?'#f0c040':'#e0453c'};height:3px;width:${bodyPct}%;position:absolute;top:0;left:0;"></div>
+        </div>
+      </div>`;
+  }
+
+  // ---------- RENDER: MARKET ----------
+  function renderMarket(){
+    const list = document.getElementById('marketList');
+    if(state.market.length===0){
+      list.innerHTML = '<div class="empty">🚗 Объявлений нет<br><span style="font-size:13px;color:var(--paper-dim);">Нажмите «Обновить»</span></div>';
+      return;
+    }
+    list.innerHTML = state.market.map(c => {
+      const rarity = getRarity(c.rarity);
+      // Торг уже использован — кнопка "Купить" и "Торг" блокируются
+      const canBuy = !c.negotiated && state.money >= c.originalPrice;
+      const canNeg = !c.negotiated && state.money >= Math.round(c.originalPrice * 0.6);
+      const mktPrice = Math.round(c.base * rarity.multiplier / 500) * 500; // рыночная идеальная цена
+      // Потенциальная прибыль при покупке по originalPrice и продаже в текущем состоянии
+      const avgCond = (c.body + c.fluids) / 200;
+      const sellNow = Math.round(c.base * rarity.multiplier * (0.48 + 0.42 * avgCond) / 500) * 500;
+      const potProfit = sellNow - c.originalPrice;
+      return `
+      <div class="card rarity-${c.rarity}" style="--rarity-color:${rarity.color};--rarity-glow:${rarity.glow};">
+        ${tokenHTML(c.name, c.body, c.fluids, c.rarity, c.img)}
+        <div class="card-info">
+          <div class="name">
+            ${c.name}
+            <span class="rarity-badge" style="background:${rarity.color}">${rarity.emoji} ${rarity.label}</span>
+          </div>
+          <div class="stat-row">
+            <div class="stat">🚘 Кузов <b>${c.body}%</b></div>
+            <div class="stat">💧 Жидкости <b>${c.fluids}%</b></div>
+          </div>
+          <div class="price">${fmt(c.originalPrice)} <span style="font-size:11px;color:var(--paper-dim);font-weight:400;">рынок: ${fmt(mktPrice)}</span></div>
+          <div class="profit ${potProfit>=0?'pos':'neg'}" style="font-size:11px;margin-top:2px;">${potProfit>=0?'📈':'📉'} Перепродажа: ${potProfit>=0?'+':''}${fmt(potProfit)}</div>
+          <div class="actions">
+            <button class="btn buy" data-buy="${c.uid}" ${canBuy ? '' : 'disabled'}>Купить</button>
+            <button class="btn negotiate" data-negotiate="${c.uid}" ${canNeg ? '' : 'disabled'}>🤝 Торг</button>
+          </div>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  // ---------- RENDER: GARAGE ----------
+  // Формула продажи:
+  //   marketPrice = base * rarityMult  (идеальная цена)
+  //   sellPrice   = marketPrice * (0.48 + 0.42 * avgCond)
+  //   При cond=0   → 48% рыночной  (полный хлам, убыток почти всегда)
+  //   При cond=0.5 → 69% рыночной  (среднее, небольшой навар если купил дёшево)
+  //   При cond=1.0 → 90% рыночной  (идеал после ремонта, хороший навар)
+  //
+  // Стоимость ремонта:
+  //   Жидкости: 6% от рыночной (фиксированная замена)
+  //   Кузов:    0.55% от рыночной * (100 - body) — дороже чем хуже состояние
+  function garageCalc(c) {
+    const rarity    = getRarity(c.rarity);
+    const mktPrice  = c.base * rarity.multiplier;
+    const avgCond   = (c.body + c.fluids) / 200;
+    const sellPrice = Math.round(mktPrice * (0.48 + 0.42 * avgCond) / 500) * 500;
+    const fluidCost = Math.round(mktPrice * 0.06 / 500) * 500;
+    const bodyCost  = Math.round(mktPrice * 0.0055 * (100 - c.body) / 500) * 500;
+    return { sellPrice, fluidCost, bodyCost };
+  }
+
+  function renderGarage(){
+    const list = document.getElementById('garageList');
+    document.getElementById('garageCount').textContent = state.owned.length;
+    const standCount = (state.stands||[]).length;
+    const standEl = document.getElementById('standCount');
+    if(standEl) standEl.textContent = standCount;
+    if(state.owned.length===0){
+      list.innerHTML = '<div class="empty">🔧 Гараж пуст<br><span style="font-size:13px;color:var(--paper-dim);">Купите машину на рынке</span></div>';
+      return;
+    }
+    list.innerHTML = state.owned.map(c => {
+      const rarity = getRarity(c.rarity);
+      const { sellPrice, fluidCost, bodyCost } = garageCalc(c);
+      const profit = sellPrice - c.spent;
+      const onStand = state.stands && state.stands.some(s=>s.carUid===c.uid);
+      const incSec = onStand ? Math.round(carBaseIncome(c) * (state.stands.find(s=>s.carUid===c.uid) ? standIncomeSec(state.stands.find(s=>s.carUid===c.uid)) / carBaseIncome(c) : 1)) : 0;
+      
+      // Показываем потенциал дохода
+      const avgCond = (c.body + c.fluids) / 200;
+      const conditionBonus = Math.round((avgCond - 0.5) * 100);  // от -50% до +50%
+      const conditionColor = avgCond >= 0.8 ? 'var(--good)' : avgCond >= 0.5 ? 'var(--gold)' : 'var(--rust)';
+      
+      return `
+      <div class="card rarity-${c.rarity}" style="--rarity-color:${rarity.color};--rarity-glow:${rarity.glow};">
+        ${tokenHTML(c.name, c.body, c.fluids, c.rarity, c.img)}
+        <div class="card-info">
+          <div class="name">
+            ${c.name}
+            <span class="rarity-badge" style="background:${rarity.color}">${rarity.emoji} ${rarity.label}</span>
+          </div>
+          <div class="stat-row">
+            <div class="stat">🚘 Кузов <b>${c.body}%</b></div>
+            <div class="stat">💧 Жидкости <b>${c.fluids}%</b></div>
+            ${onStand?`<div class="stat">🪑 <b style="color:var(--good)">+${incSec}₴/с</b></div>`:`<div class="stat" style="color:${conditionColor}">📊 <b>${conditionBonus>=0?'+':''}${conditionBonus}%</b></div>`}
+          </div>
+          <div class="price">💰 ${fmt(sellPrice)}</div>
+          <div class="profit ${profit>=0?'pos':'neg'}">${profit>=0?'📈 Навар':'📉 Убыток'}: ${fmt(Math.abs(profit))}</div>
+          <div class="actions">
+            <button class="btn fluid" data-fluid="${c.uid}" ${c.fluids>=95||state.money<fluidCost?'disabled':''}>💧 ${fmt(fluidCost)}</button>
+            <button class="btn body"  data-body="${c.uid}"  ${c.body>=95||state.money<bodyCost?'disabled':''}>🔩 ${fmt(bodyCost)}</button>
+            <button class="btn sell"  data-sell="${c.uid}" ${onStand?'disabled':''}>Продать</button>
+          </div>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  function updateHud(){
+    document.getElementById('moneyDisplay').textContent = fmt(state.money);
+    document.getElementById('btcDisplay').textContent = fmtBtc(state.bitcoin || 0);
+  }
+
+  // ========== ATM LOGIC ==========
+  const BTC_RATE = 3000000; // 3 млн ₴ = 1 BTC
+
+  function openAtm(){
+    document.getElementById('atmMoney').textContent = fmt(state.money);
+    document.getElementById('atmBtc').textContent = fmtBtc(state.bitcoin || 0);
+    document.getElementById('atmBuyInput').value = '';
+    document.getElementById('atmSellInput').value = '';
+    document.getElementById('atmBuyPreview').textContent = '';
+    document.getElementById('atmSellPreview').textContent = '';
+    document.getElementById('atmOverlay').classList.add('open');
+  }
+
+  document.getElementById('atmBuyInput').addEventListener('input', () => {
+    const val = parseFloat(document.getElementById('atmBuyInput').value) || 0;
+    const btc = val / BTC_RATE;
+    if (val > 0)
+      document.getElementById('atmBuyPreview').textContent = `Получите: ${fmtBtc(btc)} (курс: ${fmt(BTC_RATE)} / ₿)`;
+    else
+      document.getElementById('atmBuyPreview').textContent = '';
+  });
+
+  document.getElementById('atmSellInput').addEventListener('input', () => {
+    const val = parseFloat(document.getElementById('atmSellInput').value) || 0;
+    const uah = val * BTC_RATE;
+    if (val > 0)
+      document.getElementById('atmSellPreview').textContent = `Получите: ${fmt(uah)} (курс: ${fmt(BTC_RATE)} / ₿)`;
+    else
+      document.getElementById('atmSellPreview').textContent = '';
+  });
+
+  document.getElementById('atmBuyBtn').addEventListener('click', () => {
+    const val = parseFloat(document.getElementById('atmBuyInput').value) || 0;
+    if (val <= 0) { toast('❌ Введите сумму'); return; }
+    if (val > state.money) { toast('❌ Недостаточно ₴'); return; }
+    const btc = Math.floor((val / BTC_RATE) * 1000) / 1000;
+    if (btc <= 0) { toast('❌ Минимум ' + fmt(BTC_RATE / 1000) + ' для покупки'); return; }
+    const actualCost = btc * BTC_RATE;
+    state.money -= actualCost;
+    state.bitcoin = (state.bitcoin || 0) + btc;
+    document.getElementById('atmBuyInput').value = '';
+    document.getElementById('atmBuyPreview').textContent = '';
+    document.getElementById('atmMoney').textContent = fmt(state.money);
+    document.getElementById('atmBtc').textContent = fmtBtc(state.bitcoin);
+    toast('✅ Куплено ' + fmtBtc(btc) + ' за ' + fmt(actualCost));
+    updateHud(); autoSave();
+  });
+
+  document.getElementById('atmSellBtn').addEventListener('click', () => {
+    const val = parseFloat(document.getElementById('atmSellInput').value) || 0;
+    if (val <= 0) { toast('❌ Введите количество ₿'); return; }
+    if (val > (state.bitcoin || 0)) { toast('❌ Недостаточно ₿'); return; }
+    const uah = val * BTC_RATE;
+    state.bitcoin = (state.bitcoin || 0) - val;
+    state.money += uah;
+    document.getElementById('atmSellInput').value = '';
+    document.getElementById('atmSellPreview').textContent = '';
+    document.getElementById('atmMoney').textContent = fmt(state.money);
+    document.getElementById('atmBtc').textContent = fmtBtc(state.bitcoin);
+    toast('✅ Продано ' + fmtBtc(val) + ' за ' + fmt(uah));
+    updateHud(); autoSave();
+  });
+
+  // openAtm теперь вызывается через enterBtn
+
+  // ========== BTC MARKET ==========
+  function pickBtcCarByWeight(){
+    const total = Object.values(BTC_RARITY_WEIGHTS).reduce((a,b)=>a+b,0);
+    let r = Math.random() * total;
+    for(const [id, w] of Object.entries(BTC_RARITY_WEIGHTS)){
+      r -= w; if(r <= 0) return id;
+    }
+    return 'epic';
+  }
+
+  function genBtcListing(){
+    const rarityId = pickBtcCarByWeight();
+    const pool = BTC_CAR_POOL.filter(c => c.rarity === rarityId);
+    const car = pool[ri(0, pool.length - 1)];
+    const body   = ri(10, 60);
+    const fluids = ri(10, 60);
+    const priceFactor = rnd(0.9, 1.15);
+    const price = Math.round(car.btcBase * priceFactor * 100) / 100;
+    return {
+      uid: 'b' + (state.nextUid++),
+      name: car.name,
+      base: car.base,
+      rarity: car.rarity,
+      img: car.img || '',
+      body, fluids,
+      btcPrice: price,
+      isBtc: true
+    };
+  }
+
+  function refreshBtcMarket(){
+    state.btcMarket = [];
+    const n = ri(4, 7);
+    for(let i = 0; i < n; i++) state.btcMarket.push(genBtcListing());
+    renderBtcMarket();
+    autoSave();
+  }
+
+  function renderBtcMarket(){
+    const list = document.getElementById('btcMarketList');
+    if(!state.btcMarket || state.btcMarket.length === 0){
+      list.innerHTML = '<div class="empty">₿ Нет предложений<br><span style="font-size:13px;color:var(--paper-dim);">Нажмите «Обновить»</span></div>';
+      return;
+    }
+    list.innerHTML = state.btcMarket.map(c => {
+      const rarity = getRarity(c.rarity);
+      const isSecret = c.rarity === 'secret';
+      const canBuy = (state.bitcoin || 0) >= c.btcPrice;
+      const secretGlow = isSecret ? 'secret-glow' : '';
+      return `
+      <div class="card rarity-${c.rarity} ${secretGlow}" style="--rarity-color:${rarity.color};--rarity-glow:${rarity.glow};${isSecret?'background:linear-gradient(135deg,#000,#111);border:2px solid #000;':''}" >
+        ${tokenHTML(c.name, c.body, c.fluids, c.rarity, c.img)}
+        <div class="card-info">
+          <div class="name" style="${isSecret?'color:#fff;':''}">${isSecret?'🖤 ':''}${c.name}
+            <span class="rarity-badge" style="background:${rarity.color};${isSecret?'color:#fff;border:1px solid #000;':''}">${rarity.emoji} ${rarity.label}</span>
+          </div>
+          ${isSecret ? `<div style="font-size:11px;color:#ccc;font-weight:700;margin-bottom:4px;">⚡ СЕКРЕТКА — Самый быстрый Mercedes в мире!</div>` : ''}
+          <div class="stat-row">
+            <div class="stat">🚘 Кузов <b>${c.body}%</b></div>
+            <div class="stat">💧 Жидкости <b>${c.fluids}%</b></div>
+          </div>
+          <div class="btc-price">${fmtBtc(c.btcPrice)}</div>
+          <div style="font-size:11px;color:var(--paper-dim);margin-top:2px;">≈ ${fmt(c.btcPrice * BTC_RATE)}</div>
+          <div class="actions">
+            <button class="btn" data-btcbuy="${c.uid}" ${canBuy?'':'disabled'}
+              style="background:${canBuy?'linear-gradient(135deg,#f7931a,#e6850f)':'#333'};color:#fff;">
+              ₿ Купить
+            </button>
+          </div>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  document.getElementById('btcMarketList').addEventListener('click', e => {
+    const uid = e.target.dataset.btcbuy;
+    if(!uid) return;
+    const idx = state.btcMarket.findIndex(c => c.uid === uid);
+    if(idx < 0) return;
+    const c = state.btcMarket[idx];
+    if((state.bitcoin || 0) < c.btcPrice){ toast('❌ Недостаточно ₿'); return; }
+    state.bitcoin -= c.btcPrice;
+    state.owned.push({
+      uid: 'o' + (state.nextUid++),
+      name: c.name, base: c.base, rarity: c.rarity,
+      body: c.body, fluids: c.fluids,
+      spent: 0, spentBtc: c.btcPrice, isBtc: true, img: c.img
+    });
+    state.btcMarket.splice(idx, 1);
+    const isSecret = c.rarity === 'secret';
+    toast(isSecret ? '🖤 СЕКРЕТКА КУПЛЕНА! ' + c.name : '₿ Куплено: ' + c.name);
+    renderBtcMarket(); renderGarage(); updateHud(); autoSave();
+  });
+
+  document.getElementById('refreshBtcMarket').addEventListener('click', refreshBtcMarket);
+  function openBtcMarket(){
+    if(!state.btcMarket || state.btcMarket.length === 0) refreshBtcMarket();
+    else renderBtcMarket();
+    document.getElementById('btcMarketOverlay').classList.add('open');
+  }
+
+  // ========== BTC STAND SHOP ==========
+  function renderBtcStandShop(){
+    const list = document.getElementById('btcStandShopList');
+    list.innerHTML = BTC_STAND_DEFS.map(def => {
+      const owned = state.stands ? state.stands.filter(s => s.defId === def.id).length : 0;
+      const canBuy = (state.bitcoin || 0) >= def.price && (state.stands||[]).length < MAX_STAND_SLOTS;
+      const sellBtc = Math.round(def.price * 0.7 * 1000) / 1000;
+      const canSell = owned > 0;
+      return `<div class="stand-card btc" style="border-color:${def.color}40;">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+          <div>
+            <div class="stand-name" style="color:${def.color};">${def.icon} ${def.name}</div>
+            <div class="stand-desc">${def.desc}</div>
+            <div class="stand-bonus" style="color:#f7931a;">× ${def.bonus.toFixed(2)} к доходу в ₿/сек</div>
+          </div>
+          <div style="text-align:right;flex-shrink:0;">
+            <div style="color:#f7931a;font-weight:800;font-size:15px;">${fmtBtc(def.price)}</div>
+            <div style="font-size:11px;color:var(--paper-dim);margin-top:2px;">У вас: ${owned}</div>
+          </div>
+        </div>
+        <div style="display:flex;gap:10px;margin-top:10px;">
+          <button class="btn" data-btcstand-buy="${def.id}" ${canBuy?'':'disabled'}
+            style="flex:1;background:${canBuy?'linear-gradient(135deg,#f7931a,#e6850f)':'#333'};">🛒 Купить</button>
+          <button class="btn" data-btcstand-sell="${def.id}" ${canSell?'':'disabled'}
+            style="flex:1;background:var(--rust);">💸 Продать (${fmtBtc(sellBtc)})</button>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  document.getElementById('btcStandShopList').addEventListener('click', e => {
+    const buyId = e.target.dataset.btcstandBuy;
+    const sellId = e.target.dataset.btcstandSell;
+    if(buyId){
+      const def = BTC_STAND_DEFS.find(d => d.id === buyId);
+      if(!def) return;
+      if((state.bitcoin||0) < def.price){ toast('❌ Недостаточно ₿'); return; }
+      if(!state.stands) state.stands = [];
+      if(state.stands.length >= MAX_STAND_SLOTS){ toast('❌ Все слоты заняты!'); return; }
+      const used = new Set(state.stands.map(s => s.slotIdx));
+      let slot = -1;
+      for(let i = 0; i < MAX_STAND_SLOTS; i++){ if(!used.has(i)){ slot = i; break; } }
+      if(slot < 0){ toast('❌ Нет свободных мест'); return; }
+      state.bitcoin -= def.price;
+      state.stands.push({ defId: def.id, slotIdx: slot, carUid: null, isBtc: true });
+      toast('✅ ' + def.name + ' куплен за ' + fmtBtc(def.price));
+      renderBtcStandShop(); updateHud(); updateIncomeHud(); autoSave();
+    }
+    if(sellId){
+      const def = BTC_STAND_DEFS.find(d => d.id === sellId);
+      if(!def) return;
+      const idx = state.stands.findIndex(s => s.defId === sellId);
+      if(idx < 0){ toast('❌ У вас нет таких стендов'); return; }
+      const refund = Math.round(def.price * 0.7 * 1000) / 1000;
+      if(state.stands[idx].carUid) state.stands[idx].carUid = null;
+      state.stands.splice(idx, 1);
+      state.bitcoin = (state.bitcoin||0) + refund;
+      toast('₿ Стенд продан за ' + fmtBtc(refund));
+      renderBtcStandShop(); updateHud(); updateIncomeHud(); autoSave();
+    }
+  });
+
+  // Stand shop tabs
+  document.querySelectorAll('.stand-tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.stand-tab-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const tab = btn.dataset.standTab;
+      if(tab === 'normal'){
+        document.getElementById('standShopList').style.display = '';
+        document.getElementById('btcStandShopList').style.display = 'none';
+        renderStandShop();
+      } else {
+        document.getElementById('standShopList').style.display = 'none';
+        document.getElementById('btcStandShopList').style.display = '';
+        renderBtcStandShop();
+      }
+    });
+  });
+
+  function updateCodeDisplay() {
+    const codeSpan = document.getElementById('codeNumber');
+    if (state.saveCode) {
+      codeSpan.textContent = state.saveCode;
+      codeSpan.style.color = 'var(--gold)';
+    } else {
+      codeSpan.textContent = 'Нет кода';
+      codeSpan.style.color = 'var(--paper-dim)';
+    }
+  }
+
+  function generateNewCode() {
+    const code = generateSaveCode();
+    state.saveCode = code;
+    saveStateToCode(code);
+    localStorage.setItem('perekup_current_code', code);
+    updateCodeDisplay();
+    toast('✅ Новый код: ' + code);
+    return code;
+  }
+
+  // ---------- EVENT LISTENERS ----------
+  document.getElementById('marketList').addEventListener('click', e=>{
+    const buyUid = e.target.dataset.buy;
+    const negUid = e.target.dataset.negotiate;
+    
+    if (buyUid) {
+      const idx = state.market.findIndex(c=>c.uid===buyUid);
+      if(idx<0) return;
+      const c = state.market[idx];
+      const price = c.negotiated ? c.price : c.originalPrice;
+      if(state.money < price) return;
+      state.money -= price;
+      state.owned.push({
+        uid:'o'+(state.nextUid++),
+        name:c.name,
+        base:c.base,
+        rarity:c.rarity,
+        body:c.body,
+        fluids:c.fluids,
+        spent:price
+      });
+      state.market.splice(idx,1);
+      toast('✅ Куплено: ' + c.name);
+      renderMarket(); renderGarage(); updateHud();
+      autoSave();
+    }
+    
+    if (negUid) {
+      const idx = state.market.findIndex(c=>c.uid===negUid);
+      if(idx<0) return;
+      const c = state.market[idx];
+      if (c.negotiated) {
+        toast('⚠️ Вы уже торговались за эту машину');
+        return;
+      }
+      openNegotiateModal(negUid);
+    }
+  });
+
+  document.getElementById('garageList').addEventListener('click', e=>{
+    const d = e.target.dataset;
+    const uid = d.fluid || d.body || d.sell;
+    if(!uid) return;
+    const idx = state.owned.findIndex(c=>c.uid===uid);
+    if(idx<0) return;
+    const c = state.owned[idx];
+
+    if(d.fluid){
+      // Open repair modal for fluids
+      openRepairModal(uid, 'fluids');
+    } else if(d.body){
+      // Open repair modal for body
+      openRepairModal(uid, 'body');
+    } else if(d.sell){
+      const onStand = state.stands && state.stands.some(s=>s.carUid===c.uid);
+      if(onStand){
+        toast('❌ Машина выставлена на стенд! Сначала уберите её.');
+        return;
+      }
+      const { sellPrice } = garageCalc(c);
+      // убрать с стенда если там стоит
+      if(state.stands) state.stands.forEach(s=>{ if(s.carUid===c.uid) s.carUid=null; });
+      state.money += sellPrice;
+      const profit = sellPrice - c.spent;
+      state.owned.splice(idx,1);
+      toast((profit>=0?'💰 Продано с наваром +':'💸 Продано в убыток -') + fmt(Math.abs(profit)));
+    }
+    renderGarage(); renderMarket(); updateHud();
+    autoSave();
+  });
+
+  document.getElementById('refreshMarket').addEventListener('click', refreshMarket);
+
+  // Save modal
+  document.getElementById('openSave').addEventListener('click', ()=>{
+    updateCodeDisplay();
+    document.getElementById('saveOverlay').classList.add('open');
+  });
+
+  document.getElementById('copyCode').addEventListener('click', ()=>{
+    const code = state.saveCode;
+    if (!code) { toast('❌ Сначала сгенерируйте код'); return; }
+    navigator.clipboard?.writeText(code).then(()=>{
+      toast('✅ Код скопирован: ' + code);
+    }).catch(()=>{
+      const textarea = document.createElement('textarea');
+      textarea.value = code;
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+      toast('✅ Код скопирован: ' + code);
+    });
+  });
+
+  document.getElementById('refreshCode').addEventListener('click', generateNewCode);
+
+  // ---------- AUDIO RADIO SYSTEM ----------
+  const audioEl = new Audio();
+  // Removed crossOrigin to bypass CORS checks on local files
+  let isRadioPlaying = false;
+  let visTimer = null;
+  
+  function updateRadioUI() {
+    const playBtn = document.getElementById('radioPlayBtn');
+    const spindleL = document.getElementById('spindleLeft');
+    const spindleR = document.getElementById('spindleRight');
+    const label = document.getElementById('cassetteStationName');
+    
+    if (isRadioPlaying) {
+      playBtn.textContent = '⏸ PAUSE';
+      playBtn.style.background = 'var(--gold)';
+      spindleL.classList.add('playing');
+      spindleR.classList.add('playing');
+      const select = document.getElementById('stationSelect');
+      label.textContent = select.options[select.selectedIndex].text.replace('📻 ', '');
+    } else {
+      playBtn.textContent = '▶ PLAY';
+      playBtn.style.background = 'var(--good)';
+      spindleL.classList.remove('playing');
+      spindleR.classList.remove('playing');
+      label.textContent = 'Радио Выключено';
+    }
+  }
+
+  function animateVisualizer() {
+    const bars = document.querySelectorAll('.v-bar');
+    if (!isRadioPlaying) {
+      bars.forEach(b => b.style.height = '5%');
+      return;
+    }
+    bars.forEach(b => {
+      const h = Math.random() * 95 + 5;
+      b.style.height = h + '%';
+    });
+    visTimer = setTimeout(animateVisualizer, 100);
+  }
+
+  document.getElementById('radioPlayBtn').addEventListener('click', () => {
+    const src = document.getElementById('stationSelect').value;
+    if (isRadioPlaying) {
+      audioEl.pause();
+      isRadioPlaying = false;
+      clearTimeout(visTimer);
+    } else {
+      audioEl.src = src;
+      audioEl.load();
+      audioEl.volume = document.getElementById('radioVolume').value / 100;
+      audioEl.play().then(() => {
+        isRadioPlaying = true;
+        animateVisualizer();
+        updateRadioUI();
+      }).catch(e => {
+        toast('❌ Ошибка воспроизведения');
+        isRadioPlaying = false;
+        updateRadioUI();
+      });
+    }
+    updateRadioUI();
+  });
+
+  document.getElementById('radioStopBtn').addEventListener('click', () => {
+    audioEl.pause();
+    audioEl.src = '';
+    isRadioPlaying = false;
+    clearTimeout(visTimer);
+    updateRadioUI();
+    animateVisualizer();
+  });
+
+  document.getElementById('radioVolume').addEventListener('input', (e) => {
+    audioEl.volume = e.target.value / 100;
+  });
+
+  document.getElementById('stationSelect').addEventListener('change', () => {
+    if (isRadioPlaying) {
+      audioEl.pause();
+      isRadioPlaying = false;
+      clearTimeout(visTimer);
+      updateRadioUI();
+      document.getElementById('radioPlayBtn').click();
+    }
+  });
+
+  document.getElementById('openRadio').addEventListener('click', () => {
+    document.getElementById('radioOverlay').classList.add('open');
+  });
+
+  document.getElementById('importCodeBtn').addEventListener('click', ()=>{
+    const input = document.getElementById('importCodeInput');
+    const code = input.value.trim();
+    if (!code || code.length !== 6 || !/^\d+$/.test(code)) {
+      toast('❌ Введите 6-значный код');
+      return;
+    }
+    const data = decodeStateFromCode(code);
+    if (data) {
+      state = data;
+      state.saveCode = code;
+      localStorage.setItem('perekup_current_code', code);
+      renderMarket(); renderGarage(); updateHud(); updateCodeDisplay();
+      toast('✅ Загружено из кода ' + code);
+      input.value = '';
+      autoSave();
+    } else {
+      toast('❌ Код ' + code + ' не найден');
+    }
+  });
+
+  document.getElementById('importCodeInput').addEventListener('keydown', (e)=>{
+    if (e.key === 'Enter') document.getElementById('importCodeBtn').click();
+  });
+
+  // Close overlays
+  document.querySelectorAll('[data-close]').forEach(btn=>{
+    btn.addEventListener('click', ()=> {
+      const overlay = document.getElementById(btn.dataset.close);
+      closeOverlay(overlay);
+      // Refresh garage when closing repair modal
+      if (btn.dataset.close === 'repairOverlay') {
+        renderGarage();
+        currentRepairCar = null;
+        repairState.carUid = null;  // Reset repair state
+      }
+    });
+  });
+  document.querySelectorAll('.overlay').forEach(ov=>{
+    ov.addEventListener('click', e=>{ 
+      if(e.target===ov) {
+        closeOverlay(ov);
+        if (ov.id === 'repairOverlay') {
+          renderGarage();
+          currentRepairCar = null;
+          repairState.carUid = null;  // Reset repair state
+        }
+      }
+    });
+  });
+
+  function closeOverlay(ov){ ov.classList.remove('open'); canvas.focus(); }
+
+  document.getElementById('openStandGrid').addEventListener('click', ()=>{
+    renderStandGrid();
+    document.getElementById('standGridOverlay').classList.add('open');
+  });
+
+  function openMarketOverlay(){
+    renderMarket(); document.getElementById('marketOverlay').classList.add('open');
+  }
+
+  // ========== ENTER BUTTON HANDLER ==========
+  document.getElementById('enterBtn').addEventListener('click', ()=>{
+    if(!nearBuilding) return;
+    switch(nearBuilding.id){
+      case 'market':       openMarketOverlay(); break;
+      case 'standshop':    openStandShop(); break;
+      case 'btcmarket':    openBtcMarket(); break;
+      case 'btcstandshop':
+        openStandShop();
+        // auto-switch to BTC tab
+        document.querySelectorAll('.stand-tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelector('.stand-tab-btn[data-stand-tab="btc"]').classList.add('active');
+        document.getElementById('standShopList').style.display = 'none';
+        document.getElementById('btcStandShopList').style.display = '';
+        renderBtcStandShop();
+        break;
+      case 'atm':          openAtm(); break;
+    }
+  });
+  document.getElementById('openGarage').addEventListener('click', ()=>{
+    renderGarage(); document.getElementById('garageOverlay').classList.add('open');
+  });
+
+  // ---------- OPEN WORLD ----------
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  let vw, vh;
+  function resize(){ vw = canvas.width = window.innerWidth; vh = canvas.height = window.innerHeight; }
+  window.addEventListener('resize', resize);
+  resize();
+
+  const WORLD = {w:1700, h:1300};
+  const BUILDINGS = [
+    {id:'market',       x:260,  y:260, w:190, h:130, label:'АВТОРЫНОК', color:'#2a4058', roof:'#1a2a3a'},
+    {id:'garage',       x:1200, y:820, w:200, h:140, label:'ГАРАЖ',     color:'#6e3420', roof:'#4a2214'},
+    {id:'standshop',    x:700,  y:100, w:170, h:120, label:'СТЕНДЫ',    color:'#1a4020', roof:'#0f2a14'},
+    {id:'btcmarket',    x:50,   y:260, w:170, h:130, label:'КРИПТО-РЫНОК', color:'#3a2a10', roof:'#1a1508'},
+    {id:'btcstandshop', x:920,  y:100, w:170, h:120, label:'КРИПТО-СТЕНДЫ', color:'#3a2a10', roof:'#1a1508'},
+    {id:'atm',          x:1020, y:820, w:80,  h:80,  label:'БАНКОМАТ', color:'#1a3a2a', roof:'#0f2018'}
+  ];
+
+  const worldCanvas = document.createElement('canvas');
+  worldCanvas.width = WORLD.w; worldCanvas.height = WORLD.h;
+  (function paintWorld(){
+    const g = worldCanvas.getContext('2d');
+    g.fillStyle = '#2a4a1f';
+    g.fillRect(0,0,WORLD.w,WORLD.h);
+    let seed = 1234;
+    function srnd(){ seed = (seed*9301+49297)%233280; return seed/233280; }
+    for(let i=0;i<1400;i++){
+      const x = srnd()*WORLD.w, y = srnd()*WORLD.h;
+      const s = 2+srnd()*4;
+      g.fillStyle = srnd()>0.5 ? 'rgba(35,70,25,0.55)' : 'rgba(70,120,45,0.35)';
+      g.beginPath(); g.ellipse(x,y,s,s*0.6,0,0,Math.PI*2); g.fill();
+    }
+    g.strokeStyle = '#7a6350';
+    g.lineWidth = 46;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(260+95, 260+130);
+    g.quadraticCurveTo(700, 700, 1200+100, 820);
+    g.stroke();
+    g.strokeStyle = 'rgba(0,0,0,0.1)';
+    g.lineWidth = 50;
+    g.beginPath();
+    g.moveTo(260+95, 260+130);
+    g.quadraticCurveTo(700, 700, 1200+100, 820);
+    g.stroke();
+    
+    // Дорога к магазину стендов
+    g.strokeStyle = '#7a6350';
+    g.lineWidth = 40;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(700+85, 100+60);
+    g.lineTo(700+85, 400);
+    g.quadraticCurveTo(900, 600, 1200+100, 820);
+    g.stroke();
+    g.strokeStyle = 'rgba(0,0,0,0.08)';
+    g.lineWidth = 44;
+    g.beginPath();
+    g.moveTo(700+85, 100+60);
+    g.lineTo(700+85, 400);
+    g.quadraticCurveTo(900, 600, 1200+100, 820);
+    g.stroke();
+
+    // ---- Draw MARKET building ----
+    (function drawMarket(){
+      const b = BUILDINGS[0];
+      const bx = b.x, by = b.y, bw = b.w, bh = b.h;
+
+      // Ground shadow
+      g.fillStyle = 'rgba(0,0,0,0.35)';
+      g.beginPath();
+      g.ellipse(bx+bw/2+10, by+bh+8, bw*0.52, 14, 0, 0, Math.PI*2);
+      g.fill();
+
+      // Parking lot
+      g.fillStyle = '#3a3a3e';
+      g.fillRect(bx-30, by+bh-10, bw+60, 52);
+      g.strokeStyle = '#f0c040';
+      g.lineWidth = 2;
+      for(let px = bx-18; px < bx+bw+30; px += 26){
+        g.beginPath(); g.moveTo(px, by+bh-10); g.lineTo(px, by+bh+42); g.stroke();
+      }
+
+      // Main walls
+      g.fillStyle = b.color;
+      g.fillRect(bx, by, bw, bh);
+
+      // Brick texture (horizontal lines)
+      g.strokeStyle = 'rgba(0,0,0,0.12)';
+      g.lineWidth = 1;
+      for(let row = by+12; row < by+bh; row += 12){
+        g.beginPath(); g.moveTo(bx, row); g.lineTo(bx+bw, row); g.stroke();
+      }
+      // Brick vertical offsets
+      let rowOff = 0;
+      for(let row = by; row < by+bh; row += 12){
+        const off = (rowOff % 2 === 0) ? 0 : 20;
+        for(let col = bx+off; col < bx+bw; col += 40){
+          g.beginPath(); g.moveTo(col, row); g.lineTo(col, row+12); g.stroke();
+        }
+        rowOff++;
+      }
+
+      // Roof / fascia
+      g.fillStyle = b.roof;
+      g.fillRect(bx-8, by-22, bw+16, 28);
+      // Fascia border
+      g.strokeStyle = 'rgba(255,255,255,0.08)';
+      g.lineWidth = 2;
+      g.strokeRect(bx-8, by-22, bw+16, 28);
+      // Fascia decorative notches
+      g.fillStyle = 'rgba(0,0,0,0.2)';
+      for(let nx = bx; nx < bx+bw; nx += 18){
+        g.fillRect(nx, by-22, 2, 28);
+      }
+
+      // Wall corner pillars
+      g.fillStyle = 'rgba(0,0,0,0.25)';
+      g.fillRect(bx-4, by, 10, bh);
+      g.fillRect(bx+bw-6, by, 10, bh);
+      g.fillStyle = 'rgba(255,255,255,0.07)';
+      g.fillRect(bx-4, by, 6, bh);
+      g.fillRect(bx+bw-2, by, 6, bh);
+
+      // Windows row (upper)
+      const winY = by + 16;
+      const winW = 28, winH = 22;
+      const winPositions = [bx+14, bx+56, bx+100, bx+142];
+      winPositions.forEach(wx=>{
+        g.fillStyle = '#0d1a2e';
+        g.fillRect(wx, winY, winW, winH);
+        // window shine
+        g.fillStyle = 'rgba(79,195,247,0.25)';
+        g.fillRect(wx, winY, winW/2, winH/2);
+        g.strokeStyle = '#1a3050';
+        g.lineWidth = 2;
+        g.strokeRect(wx, winY, winW, winH);
+        // cross divider
+        g.strokeStyle = 'rgba(255,255,255,0.1)';
+        g.lineWidth = 1;
+        g.beginPath(); g.moveTo(wx+winW/2, winY); g.lineTo(wx+winW/2, winY+winH); g.stroke();
+        g.beginPath(); g.moveTo(wx, winY+winH/2); g.lineTo(wx+winW, winY+winH/2); g.stroke();
+      });
+
+      // Main entrance (double door)
+      const dX = bx+bw/2-26, dY = by+bh-58, dW = 52, dH = 58;
+      g.fillStyle = '#0f1a28';
+      g.fillRect(dX, dY, dW, dH);
+      // door panels
+      g.fillStyle = '#1a3050';
+      g.fillRect(dX+2, dY+4, 22, 54);
+      g.fillRect(dX+28, dY+4, 22, 54);
+      // door handles
+      g.fillStyle = '#f0c040';
+      g.beginPath(); g.arc(dX+21, dY+30, 3, 0, Math.PI*2); g.fill();
+      g.beginPath(); g.arc(dX+31, dY+30, 3, 0, Math.PI*2); g.fill();
+      // door frame
+      g.strokeStyle = '#2a4a6a';
+      g.lineWidth = 3;
+      g.strokeRect(dX, dY, dW, dH);
+
+      // Awning above door
+      g.fillStyle = '#f0c040';
+      g.beginPath();
+      g.moveTo(dX-12, dY-2);
+      g.lineTo(dX+dW+12, dY-2);
+      g.lineTo(dX+dW+6, dY+14);
+      g.lineTo(dX-6, dY+14);
+      g.closePath();
+      g.fill();
+      // awning stripes
+      g.fillStyle = 'rgba(255,255,255,0.2)';
+      for(let ax = dX; ax < dX+dW+12; ax += 10){
+        g.beginPath();
+        g.moveTo(ax-12, dY-2); g.lineTo(ax+dW+12, dY-2);
+        g.lineTo(ax-8, dY+14); g.lineTo(ax+4, dY+14);
+        g.closePath(); g.fill();
+      }
+
+      // Small side windows (lower)
+      [[bx+10, by+bh-46, 26, 34],[bx+bw-36, by+bh-46, 26, 34]].forEach(([wx,wy,ww,wh])=>{
+        g.fillStyle = '#0d1a2e';
+        g.fillRect(wx, wy, ww, wh);
+        g.fillStyle = 'rgba(79,195,247,0.18)';
+        g.fillRect(wx, wy, ww/2, wh/2);
+        g.strokeStyle = '#1a3050';
+        g.lineWidth = 2;
+        g.strokeRect(wx, wy, ww, wh);
+      });
+
+      // Sign board on fascia
+      g.fillStyle = '#0d1520';
+      g.fillRect(bx+18, by-18, bw-36, 20);
+      g.strokeStyle = '#f0c040';
+      g.lineWidth = 1.5;
+      g.strokeRect(bx+18, by-18, bw-36, 20);
+      g.fillStyle = '#f0c040';
+      g.font = 'bold 13px Segoe UI, Arial';
+      g.textAlign = 'center';
+      g.fillText('АВТОРЫНОК', bx+bw/2, by-4);
+
+      // Outer sign post with flag
+      const flagX = bx-48, flagY = by-30;
+      g.strokeStyle = '#555';
+      g.lineWidth = 3;
+      g.beginPath(); g.moveTo(flagX, flagY+80); g.lineTo(flagX, flagY); g.stroke();
+      g.fillStyle = '#3aa0ff';
+      g.beginPath();
+      g.moveTo(flagX, flagY);
+      g.lineTo(flagX+28, flagY+8);
+      g.lineTo(flagX, flagY+20);
+      g.closePath(); g.fill();
+      g.fillStyle = '#fff';
+      g.font = 'bold 8px Arial';
+      g.textAlign = 'center';
+      g.fillText('AUTO', flagX+12, flagY+12);
+    })();
+
+    // ---- Draw STANDSHOP building ----
+    (function drawStandShop(){
+      const b = BUILDINGS[2];
+      const bx=b.x,by=b.y,bw=b.w,bh=b.h;
+      g.fillStyle='rgba(0,0,0,0.3)';
+      g.beginPath(); g.ellipse(bx+bw/2+8,by+bh+6,bw*0.48,12,0,0,Math.PI*2); g.fill();
+      g.fillStyle=b.color; g.fillRect(bx,by,bw,bh);
+      g.strokeStyle='rgba(0,0,0,0.1)'; g.lineWidth=1;
+      for(let row=by+14;row<by+bh;row+=14){ g.beginPath();g.moveTo(bx,row);g.lineTo(bx+bw,row);g.stroke(); }
+      g.fillStyle=b.roof; g.fillRect(bx-6,by-20,bw+12,26);
+      g.strokeStyle='rgba(255,255,255,0.07)'; g.lineWidth=2; g.strokeRect(bx-6,by-20,bw+12,26);
+      g.fillStyle='#0a1a0a'; g.fillRect(bx+16,by-16,bw-32,18);
+      g.strokeStyle='#2e7d32'; g.lineWidth=1.5; g.strokeRect(bx+16,by-16,bw-32,18);
+      g.fillStyle='#5fcb5a'; g.font='bold 12px Segoe UI,Arial'; g.textAlign='center';
+      g.fillText('СТЕНДЫ', bx+bw/2,by-4);
+      [[bx+12,by+14,30,22],[bx+66,by+14,30,22],[bx+120,by+14,30,22]].forEach(([wx,wy,ww,wh])=>{
+        g.fillStyle='#0d1e0d'; g.fillRect(wx,wy,ww,wh);
+        g.fillStyle='rgba(95,203,90,0.2)'; g.fillRect(wx,wy,ww/2,wh/2);
+        g.strokeStyle='#1a3a1a'; g.lineWidth=2; g.strokeRect(wx,wy,ww,wh);
+      });
+      const dx=bx+bw/2-16,dy2=by+bh-50,dw=32,dh=50;
+      g.fillStyle='#0a1a0a'; g.fillRect(dx,dy2,dw,dh);
+      g.fillStyle='#2e7d32'; g.fillRect(dx+2,dy2+4,13,46); g.fillRect(dx+17,dy2+4,13,46);
+      g.fillStyle='#5fcb5a'; g.beginPath();g.arc(dx+14,dy2+26,3,0,Math.PI*2);g.fill();
+      g.strokeStyle='#1a3a1a'; g.lineWidth=3; g.strokeRect(dx,dy2,dw,dh);
+      const fx=bx+bw+14,fy=by-20;
+      g.strokeStyle='#666'; g.lineWidth=2; g.beginPath();g.moveTo(fx,fy+60);g.lineTo(fx,fy);g.stroke();
+      g.fillStyle='#2e7d32'; g.beginPath();g.moveTo(fx,fy);g.lineTo(fx+22,fy+7);g.lineTo(fx,fy+16);g.closePath();g.fill();
+    })();
+
+    // ---- Draw GARAGE building ----
+    (function drawGarage(){
+      const b = BUILDINGS[1];
+      const bx = b.x, by = b.y, bw = b.w, bh = b.h;
+
+      // Ground shadow
+      g.fillStyle = 'rgba(0,0,0,0.35)';
+      g.beginPath();
+      g.ellipse(bx+bw/2+10, by+bh+8, bw*0.52, 14, 0, 0, Math.PI*2);
+      g.fill();
+
+      // Driveway / apron
+      g.fillStyle = '#2e2e2e';
+      g.fillRect(bx+10, by+bh-8, bw-20, 50);
+      // driveway lines
+      g.strokeStyle = 'rgba(255,255,255,0.06)';
+      g.lineWidth = 2;
+      for(let lx = bx+30; lx < bx+bw-20; lx += 20){
+        g.beginPath(); g.moveTo(lx, by+bh-8); g.lineTo(lx, by+bh+42); g.stroke();
+      }
+
+      // Main walls
+      g.fillStyle = b.color;
+      g.fillRect(bx, by, bw, bh);
+
+      // Concrete block texture
+      g.strokeStyle = 'rgba(0,0,0,0.15)';
+      g.lineWidth = 1;
+      for(let row = by+20; row < by+bh; row += 20){
+        g.beginPath(); g.moveTo(bx, row); g.lineTo(bx+bw, row); g.stroke();
+      }
+      let rowOff = 0;
+      for(let row = by; row < by+bh; row += 20){
+        const off = (rowOff % 2 === 0) ? 0 : 30;
+        for(let col = bx+off; col < bx+bw; col += 60){
+          g.beginPath(); g.moveTo(col, row); g.lineTo(col, row+20); g.stroke();
+        }
+        rowOff++;
+      }
+
+      // Roof / flat top with parapet
+      g.fillStyle = b.roof;
+      g.fillRect(bx-10, by-26, bw+20, 32);
+      g.fillStyle = 'rgba(0,0,0,0.3)';
+      g.fillRect(bx-10, by-26, bw+20, 6);
+      // parapet crenellations
+      for(let cx2 = bx-10; cx2 < bx+bw+10; cx2 += 18){
+        g.fillStyle = b.roof;
+        g.fillRect(cx2, by-34, 10, 10);
+        g.strokeStyle = 'rgba(0,0,0,0.3)';
+        g.lineWidth = 1;
+        g.strokeRect(cx2, by-34, 10, 10);
+      }
+
+      // Corner pillars
+      g.fillStyle = 'rgba(0,0,0,0.3)';
+      g.fillRect(bx-6, by, 12, bh);
+      g.fillRect(bx+bw-6, by, 12, bh);
+      g.fillStyle = 'rgba(255,255,255,0.06)';
+      g.fillRect(bx-6, by, 5, bh);
+      g.fillRect(bx+bw+1, by, 5, bh);
+
+      // Small upper windows
+      [[bx+16, by+14, 28, 22],[bx+76, by+14, 28, 22],[bx+136, by+14, 28, 22]].forEach(([wx,wy,ww,wh])=>{
+        g.fillStyle = '#1a0a05';
+        g.fillRect(wx, wy, ww, wh);
+        g.fillStyle = 'rgba(255,140,0,0.15)';
+        g.fillRect(wx, wy, ww, wh/2);
+        g.strokeStyle = '#3a1a0a';
+        g.lineWidth = 2;
+        g.strokeRect(wx, wy, ww, wh);
+        // cross
+        g.strokeStyle = 'rgba(255,255,255,0.1)';
+        g.lineWidth = 1;
+        g.beginPath(); g.moveTo(wx+ww/2, wy); g.lineTo(wx+ww/2, wy+wh); g.stroke();
+        g.beginPath(); g.moveTo(wx, wy+wh/2); g.lineTo(wx+ww, wy+wh/2); g.stroke();
+      });
+
+      // Big garage door (left)
+      const gd1X = bx+8, gd1Y = by+bh-90, gd1W = 76, gd1H = 90;
+      g.fillStyle = '#1a0a05';
+      g.fillRect(gd1X, gd1Y, gd1W, gd1H);
+      // door panels (horizontal slats)
+      for(let sl = 0; sl < 5; sl++){
+        const sy = gd1Y + sl*(gd1H/5);
+        g.fillStyle = sl%2===0 ? '#7a3518' : '#6a2a10';
+        g.fillRect(gd1X+2, sy+2, gd1W-4, gd1H/5-4);
+      }
+      // door handle bar
+      g.fillStyle = '#c0a060';
+      g.fillRect(gd1X+8, gd1Y+gd1H/2-3, gd1W-16, 6);
+      g.strokeStyle = '#3a1a0a';
+      g.lineWidth = 3;
+      g.strokeRect(gd1X, gd1Y, gd1W, gd1H);
+
+      // Big garage door (right)
+      const gd2X = bx+bw-84, gd2Y = by+bh-90, gd2W = 76, gd2H = 90;
+      g.fillStyle = '#1a0a05';
+      g.fillRect(gd2X, gd2Y, gd2W, gd2H);
+      for(let sl = 0; sl < 5; sl++){
+        const sy = gd2Y + sl*(gd2H/5);
+        g.fillStyle = sl%2===0 ? '#7a3518' : '#6a2a10';
+        g.fillRect(gd2X+2, sy+2, gd2W-4, gd2H/5-4);
+      }
+      g.fillStyle = '#c0a060';
+      g.fillRect(gd2X+8, gd2Y+gd2H/2-3, gd2W-16, 6);
+      g.strokeStyle = '#3a1a0a';
+      g.lineWidth = 3;
+      g.strokeRect(gd2X, gd2Y, gd2W, gd2H);
+
+      // Side entry door
+      const sdX = bx+bw/2-14, sdY = by+bh-56, sdW = 28, sdH = 56;
+      g.fillStyle = '#2a1005';
+      g.fillRect(sdX, sdY, sdW, sdH);
+      g.fillStyle = 'rgba(255,140,0,0.08)';
+      g.fillRect(sdX+2, sdY+2, sdW-4, sdH-4);
+      g.fillStyle = '#c0a060';
+      g.beginPath(); g.arc(sdX+sdW-7, sdY+sdH/2, 3, 0, Math.PI*2); g.fill();
+      g.strokeStyle = '#3a1a0a';
+      g.lineWidth = 2;
+      g.strokeRect(sdX, sdY, sdW, sdH);
+
+      // "ГАРАЖ" sign
+      g.fillStyle = '#1a0a00';
+      g.fillRect(bx+22, by-22, bw-44, 20);
+      g.strokeStyle = '#c15f3c';
+      g.lineWidth = 2;
+      g.strokeRect(bx+22, by-22, bw-44, 20);
+      g.fillStyle = '#ff9040';
+      g.font = 'bold 13px Segoe UI, Arial';
+      g.textAlign = 'center';
+      g.fillText('ГАРАЖ', bx+bw/2, by-8);
+
+      // Outdoor lamp left
+      g.strokeStyle = '#888';
+      g.lineWidth = 2;
+      g.beginPath(); g.moveTo(bx+20, by+10); g.lineTo(bx+20, by-10); g.lineTo(bx+38, by-10); g.stroke();
+      g.fillStyle = '#fffbe0';
+      g.beginPath(); g.arc(bx+38, by-10, 5, 0, Math.PI*2); g.fill();
+      g.fillStyle = 'rgba(255,251,224,0.15)';
+      g.beginPath(); g.arc(bx+38, by-10, 16, 0, Math.PI*2); g.fill();
+
+      // Outdoor lamp right
+      g.strokeStyle = '#888';
+      g.lineWidth = 2;
+      g.beginPath(); g.moveTo(bx+bw-20, by+10); g.lineTo(bx+bw-20, by-10); g.lineTo(bx+bw-38, by-10); g.stroke();
+      g.fillStyle = '#fffbe0';
+      g.beginPath(); g.arc(bx+bw-38, by-10, 5, 0, Math.PI*2); g.fill();
+      g.fillStyle = 'rgba(255,251,224,0.15)';
+      g.beginPath(); g.arc(bx+bw-38, by-10, 16, 0, Math.PI*2); g.fill();
+
+      // Oil stains on driveway
+      g.fillStyle = 'rgba(0,0,0,0.18)';
+      g.beginPath(); g.ellipse(bx+40, by+bh+20, 14, 6, 0, 0, Math.PI*2); g.fill();
+      g.beginPath(); g.ellipse(bx+bw-44, by+bh+24, 10, 5, 0.3, 0, Math.PI*2); g.fill();
+    })();
+
+    // ---- Draw BTCMARKET building ----
+    (function drawBtcMarket(){
+      const b = BUILDINGS[3];
+      if (!b) return;
+      const bx = b.x, by = b.y, bw = b.w, bh = b.h;
+      g.fillStyle = 'rgba(0,0,0,0.35)';
+      g.beginPath(); g.ellipse(bx+bw/2+10, by+bh+8, bw*0.52, 14, 0, 0, Math.PI*2); g.fill();
+      g.fillStyle = '#1e1e1e'; g.fillRect(bx, by, bw, bh);
+      g.strokeStyle = 'rgba(255,255,255,0.06)'; g.lineWidth = 2;
+      for(let x=bx+25; x<bx+bw; x+=28){
+        g.beginPath(); g.moveTo(x, by+bh-4); g.lineTo(x-8, by+bh-22); g.stroke();
+      }
+      g.fillStyle = b.color; g.fillRect(bx+10, by+10, bw-20, bh-10);
+      g.fillStyle = b.roof; g.fillRect(bx+4, by-14, bw-8, 24);
+      g.strokeStyle = '#f7931a'; g.lineWidth = 2; g.strokeRect(bx+18, by-18, bw-36, 20);
+      g.fillStyle = '#f7931a'; g.font = 'bold 12px Segoe UI, Arial'; g.textAlign = 'center';
+      g.fillText('БИТКОИН РЫНОК', bx+bw/2, by-4);
+    })();
+
+    // ---- Draw BTCSTANDSHOP building ----
+    (function drawBtcStandShop(){
+      const b = BUILDINGS[4];
+      if (!b) return;
+      const bx=b.x,by=b.y,bw=b.w,bh=b.h;
+      g.fillStyle='rgba(0,0,0,0.3)';
+      g.beginPath(); g.ellipse(bx+bw/2+8,by+bh+6,bw*0.48,12,0,0,Math.PI*2); g.fill();
+      g.fillStyle=b.color; g.fillRect(bx,by,bw,bh);
+      g.fillStyle=b.roof; g.fillRect(bx-6,by-20,bw+12,26);
+      g.strokeStyle='rgba(255,255,255,0.07)'; g.lineWidth=2; g.strokeRect(bx-6,by-20,bw+12,26);
+      g.fillStyle='#0a1a0a'; g.fillRect(bx+16,by-16,bw-32,18);
+      g.strokeStyle='#f7931a'; g.lineWidth=1.5; g.strokeRect(bx+16,by-16,bw-32,18);
+      g.fillStyle='#f7931a'; g.font='bold 12px Segoe UI,Arial'; g.textAlign='center';
+      g.fillText('КРИПТО СТЕНДЫ', bx+bw/2,by-4);
+    })();
+
+    // ---- Draw ATM booth ----
+    (function drawAtm(){
+      const b = BUILDINGS[5];
+      if (!b) return;
+      const bx=b.x,by=b.y,bw=b.w,bh=b.h;
+      g.fillStyle='rgba(0,0,0,0.3)';
+      g.beginPath(); g.ellipse(bx+bw/2+4,by+bh+4,bw*0.48,10,0,0,Math.PI*2); g.fill();
+      g.fillStyle=b.color; g.fillRect(bx,by,bw,bh);
+      g.fillStyle=b.roof; g.fillRect(bx-4,by-10,bw+8,16);
+      g.strokeStyle='#4caf50'; g.lineWidth=1.5; g.strokeRect(bx+6,by-12,bw-12,14);
+      g.fillStyle='#4caf50'; g.font='bold 10px Segoe UI,Arial'; g.textAlign='center';
+      g.fillText('БАНКОМАТ', bx+bw/2,by-2);
+      g.fillStyle='#0f2018'; g.fillRect(bx+12,by+10,bw-24,bh-20);
+      g.fillStyle='#4caf50'; g.font='bold 16px Segoe UI,Arial'; g.fillText('🏧', bx+bw/2,by+bh/2+6);
+    })();
+  })();
+
+  const player = {x: WORLD.w/2, y: WORLD.h/2, angle:0};
+  const keys = {};
+  const MOVE_KEYS = new Set(['arrowup','arrowdown','arrowleft','arrowright','w','a','s','d']);
+
+  function isTypingTarget(el) {
+    const tag = el && el.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+  }
+
+  document.addEventListener('keydown', e=>{
+    // Не перехватываем клавиши когда пользователь печатает в поле
+    if (isTypingTarget(document.activeElement)) return;
+    const k = e.key.toLowerCase();
+    keys[k] = true;
+    if(MOVE_KEYS.has(k) || e.key === ' ') e.preventDefault();
+  });
+  document.addEventListener('keyup', e=>{
+    if (isTypingTarget(document.activeElement)) return;
+    keys[e.key.toLowerCase()] = false;
+  });
+  // Когда фокус уходит из окна — сбросить все клавиши
+  window.addEventListener('blur', () => { for(const k in keys) keys[k] = false; });
+
+  let stickActive = false, stickOrigin = {x:0,y:0}, stickVec = {x:0,y:0};
+  const stickBase = document.getElementById('stick-base');
+  const stickNub = document.getElementById('stick-nub');
+
+  function isUIEvent(target){
+    return target.closest('#buttons') || target.closest('.overlay') || target.closest('#hud') || target.closest('#enterBtnWrap');
+  }
+
+  canvas.addEventListener('touchstart', e=>{
+    // hide keyboard hint on touch devices
+    const keysHint = document.getElementById('keysHint');
+    if(keysHint) keysHint.style.display = 'none';
+    const t = e.changedTouches[0];
+    if(isUIEvent(t.target)) return;
+    stickActive = true;
+    stickOrigin = {x:t.clientX, y:t.clientY};
+    stickVec = {x:0,y:0};
+    stickBase.style.display='block';
+    stickNub.style.display='block';
+    stickBase.style.left = (stickOrigin.x-48)+'px';
+    stickBase.style.top = (stickOrigin.y-48)+'px';
+    stickNub.style.left = (stickOrigin.x-22)+'px';
+    stickNub.style.top = (stickOrigin.y-22)+'px';
+    e.preventDefault();
+  }, {passive:false});
+
+  canvas.addEventListener('touchmove', e=>{
+    if(!stickActive) return;
+    const t = e.changedTouches[0];
+    let dx = t.clientX - stickOrigin.x;
+    let dy = t.clientY - stickOrigin.y;
+    const max = 44;
+    const dist = Math.min(max, Math.hypot(dx,dy));
+    const ang = Math.atan2(dy,dx);
+    dx = Math.cos(ang)*dist; dy = Math.sin(ang)*dist;
+    stickVec = {x:dx/max, y:dy/max};
+    stickNub.style.left = (stickOrigin.x+dx-22)+'px';
+    stickNub.style.top = (stickOrigin.y+dy-22)+'px';
+    e.preventDefault();
+  }, {passive:false});
+
+  function endStick(e){ stickActive = false; stickVec = {x:0,y:0};
+    stickBase.style.display='none'; stickNub.style.display='none'; }
+  canvas.addEventListener('touchend', endStick);
+  canvas.addEventListener('touchcancel', endStick);
+
+  const hintEl = document.getElementById('hint');
+  let nearBuilding = null;
+
+  function update(){
+    let dx=0, dy=0;
+    if(keys['arrowup']||keys['w']) dy -= 1;
+    if(keys['arrowdown']||keys['s']) dy += 1;
+    if(keys['arrowleft']||keys['a']) dx -= 1;
+    if(keys['arrowright']||keys['d']) dx += 1;
+    if(stickActive){ dx += stickVec.x; dy += stickVec.y; }
+
+    const len = Math.hypot(dx,dy);
+    const SPEED = 4.5;
+    if(len>0.05){
+      player.x += (dx/len)*SPEED;
+      player.y += (dy/len)*SPEED;
+      player.angle = Math.atan2(dy,dx);
+    }
+    player.x = Math.max(20, Math.min(WORLD.w-20, player.x));
+    player.y = Math.max(20, Math.min(WORLD.h-20, player.y));
+
+    nearBuilding = null;
+    for(const b of BUILDINGS){
+      if(b.id === 'garage') continue; // гараж всегда доступен через кнопку
+      const cx = b.x+b.w/2, cy = b.y+b.h/2;
+      if(Math.hypot(player.x-cx, player.y-cy) < 130){ nearBuilding = b; break; }
+    }
+
+    const enterWrap = document.getElementById('enterBtnWrap');
+    const enterIco = document.getElementById('enterBtnIco');
+    const enterText = document.getElementById('enterBtnText');
+
+    if(nearBuilding){
+      const cfg = {
+        market:       { ico:'🚗', text:'Войти в Авторынок' },
+        standshop:    { ico:'🏪', text:'Войти в Магазин стендов' },
+        btcmarket:    { ico:'₿',  text:'Войти в Крипто-рынок' },
+        btcstandshop: { ico:'🪙', text:'Войти в Крипто-стенды' },
+        atm:          { ico:'🏧', text:'Войти в Банкомат' }
+      };
+      const c = cfg[nearBuilding.id];
+      if(c){
+        enterIco.textContent = c.ico;
+        enterText.textContent = c.text;
+        enterWrap.style.display = 'flex';
+      } else {
+        enterWrap.style.display = 'none';
+      }
+      hintEl.classList.remove('show');
+    } else {
+      enterWrap.style.display = 'none';
+      hintEl.classList.remove('show');
+    }
+  }
+
+  function draw(){
+    let camX = player.x - vw/2;
+    let camY = player.y - vh/2;
+    camX = Math.max(0, Math.min(WORLD.w-vw, camX));
+    camY = Math.max(0, Math.min(WORLD.h-vh, camY));
+    if(WORLD.w < vw) camX = -(vw-WORLD.w)/2;
+    if(WORLD.h < vh) camY = -(vh-WORLD.h)/2;
+
+    ctx.clearRect(0,0,vw,vh);
+    ctx.drawImage(worldCanvas, camX, camY, vw, vh, 0, 0, vw, vh);
+
+    const px = player.x - camX, py = player.y - camY;
+    ctx.save();
+    ctx.translate(px,py);
+    ctx.rotate(player.angle + Math.PI/2);
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.beginPath(); ctx.ellipse(2,4,16,22,0,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#c15f3c';
+    ctx.beginPath();
+    ctx.moveTo(0,-22); ctx.lineTo(13,-8); ctx.lineTo(13,18); ctx.lineTo(6,24);
+    ctx.lineTo(-6,24); ctx.lineTo(-13,18); ctx.lineTo(-13,-8); ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#2b2b2e';
+    ctx.fillRect(-9,-6,18,16);
+    ctx.fillStyle = '#f2e6b3';
+    ctx.beginPath(); ctx.ellipse(-8,-18,3,3,0,0,Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(8,-18,3,3,0,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
+
+  function loop(){ update(); draw(); incomeTick(); requestAnimationFrame(loop); }
+
+  // ---------- INIT ----------
+  const savedCode = getCurrentCode();
+  let hasSave = false;
+  
+  if (savedCode) {
+    const data = decodeStateFromCode(savedCode);
+    if (data) { state = data; state.saveCode = savedCode; hasSave = true; }
+  }
+  
+  if (!hasSave) hasSave = loadGame();
+  if (!state.saveCode) generateNewCode();
+  else updateCodeDisplay();
+  
+  if (!hasSave || state.market.length === 0) refreshMarket();
+  else renderMarket();
+
+  if (!hasSave || !state.btcMarket || state.btcMarket.length === 0) refreshBtcMarket();
+  else renderBtcMarket();
+  
+  // Offline farming calculation
+  const nowTime = Date.now();
+  if (hasSave && state.lastSaveTime && state.lastSaveTime > 0) {
+    const elapsedSeconds = Math.floor((nowTime - state.lastSaveTime) / 1000);
+    if (elapsedSeconds >= 10) {
+      const incMoneySec = totalIncomeSec();
+      const incBtcSec = totalBtcIncomeSec();
+      const offlineMoney = Math.floor(incMoneySec * elapsedSeconds * 0.25);
+      const offlineBtc = incBtcSec * elapsedSeconds * 0.25;
+      
+      if (offlineMoney > 0 || offlineBtc > 0) {
+        offlineEarnings.money = offlineMoney;
+        offlineEarnings.btc = offlineBtc;
+        
+        document.getElementById('offlineTime').textContent = formatElapsed(elapsedSeconds);
+        
+        const moneyEl = document.getElementById('offlineEarnedMoney');
+        if (offlineMoney > 0) {
+          moneyEl.textContent = fmt(offlineMoney);
+          moneyEl.style.display = 'block';
+        } else {
+          moneyEl.style.display = 'none';
+        }
+        
+        const btcEl = document.getElementById('offlineEarnedBtc');
+        if (offlineBtc > 0) {
+          btcEl.textContent = fmtBtc(offlineBtc);
+          btcEl.style.display = 'block';
+        } else {
+          btcEl.style.display = 'none';
+        }
+        
+        document.getElementById('offlineOverlay').classList.add('open');
+      }
+    }
+  }
+  state.lastSaveTime = nowTime;
+
+  renderGarage();
+  updateHud();
+  updateIncomeHud();
+  loop();
+  canvas.focus(); // захватить фокус для WASD
+
+  document.getElementById('claimOfflineBtn').addEventListener('click', () => {
+    if (offlineEarnings.money > 0) {
+      state.money += offlineEarnings.money;
+    }
+    if (offlineEarnings.btc > 0) {
+      state.bitcoin = (state.bitcoin || 0) + offlineEarnings.btc;
+    }
+    const claimedText = [];
+    if (offlineEarnings.money > 0) claimedText.push(fmt(offlineEarnings.money));
+    if (offlineEarnings.btc > 0) claimedText.push(fmtBtc(offlineEarnings.btc));
+    
+    toast('🎉 Забрано: ' + claimedText.join(' · '));
+    
+    offlineEarnings = { money: 0, btc: 0 };
+    document.getElementById('offlineOverlay').classList.remove('open');
+    updateHud();
+    autoSave();
+  });
+
+  setInterval(autoSave, 10000);
+  window.addEventListener('beforeunload', autoSave);
+
+})();
+</script>
+</body>
+</html>
